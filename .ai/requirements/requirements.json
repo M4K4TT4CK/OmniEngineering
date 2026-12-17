@@ -2121,6 +2121,40 @@
       ]
     },
     {
+      "id": "REQ-063",
+      "category": "Feature",
+      "title": "Graph finding nodes carry the Arbiter reviewer's verdict from .arbiter/knowledge.json",
+      "description": "Ports the idea of PR #12 commit 653bbcb's add_arbiter_layer onto main's existing finding nodes: when .arbiter/knowledge.json holds an adjudication for a finding id, the node gains flat verdict, verdict_reviewer, verdict_at, verdict_entry_point and verdict_note attributes, read the way Arbiter's Verdict.from_stored reads both ledger schemas. graph why, graph findings (text and JSON), the MCP graph_findings tool and the viewer show it. No arbiter_finding kind, waiver nodes or omni waive <finding-id> were ported. Suppressed findings stay out of the graph even when adjudicated, because existing tests and the doctor/findings counts treat the graph as unsuppressed findings only.",
+      "priority": "medium",
+      "status": "completed",
+      "minimum_access_scope": [
+        "omni_graph.py",
+        ".ai/graph-viewer/viewer.html",
+        "tests/test_graph_verdicts.py",
+        "docs/arbiter-integration.md",
+        "CHANGELOG.md"
+      ],
+      "acceptance_criteria": [
+        "A schema 2 verdict appears on its finding node with reviewer and time",
+        "A schema 1 string verdict appears with reviewer unattributed",
+        "Findings without a verdict and verdicts other than true_positive/false_positive add nothing",
+        "A corrupt knowledge file adds a graph note and the build continues",
+        "knowledge.json is a graph staleness input",
+        "Full test suite passes"
+      ],
+      "validation_required": [
+        "python -m unittest discover -s tests"
+      ],
+      "documentation_required": [
+        "docs/arbiter-integration.md",
+        "CHANGELOG.md"
+      ],
+      "risk_notes": [
+        "A disputed suppressed finding is still not traceable in the graph",
+        "Verdict notes are reviewer prose copied into the graph trimmed to 600 characters"
+      ]
+    },
+    {
       "id": "REQ-065",
       "category": "Integration",
       "title": "Gate keeps its strictness under Arbiter main bce5e47: --config arbiter.yaml and gate.tier_mode legacy",

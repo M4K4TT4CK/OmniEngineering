@@ -41,6 +41,15 @@
     finding still counts against `fail_on`. Without it, Omni main's adopt-loop test fails against
     the current Arbiter: the planted `verify=False` no longer blocks.
   - `docs/arbiter-integration.md` section 9 records both settings.
+- `REQ-063` | Graph | Finding nodes carry the Arbiter reviewer's verdict from `.arbiter/knowledge.json`.
+  The idea of PR #12's add_arbiter_layer, applied to main's existing `finding` nodes (no new node kinds).
+  - `verdict` (`true_positive`/`false_positive`), `verdict_reviewer`, `verdict_at`, `verdict_entry_point`
+    and `verdict_note`, read from both ledger schemas the way Arbiter reads them; a schema 1 string entry is
+    `unattributed`.
+  - Shown by `omni graph why`, `omni graph findings` (text and `--json`), the MCP `graph_findings` tool and
+    the viewer's finding panel. A change to the knowledge file makes the graph stale for `--if-stale`.
+  - Suppressed findings are still left out of the graph, adjudicated or not.
+  - Tests: `tests/test_graph_verdicts.py` (10).
 - `REQ-062` | omni update | `omni update` asks `--source` which files it manages, and `--source` may be a git URL.
   Ported from PR #12 (commit 06b695e) onto current main; closes the gaps recorded on REQ-017 and REQ-013.
   - The source's own `make_ai.py` answers a hidden `_manifest` command with its template-managed, legal,
