@@ -41,6 +41,17 @@
     finding still counts against `fail_on`. Without it, Omni main's adopt-loop test fails against
     the current Arbiter: the planted `verify=False` no longer blocks.
   - `docs/arbiter-integration.md` section 9 records both settings.
+- `REQ-062` | omni update | `omni update` asks `--source` which files it manages, and `--source` may be a git URL.
+  Ported from PR #12 (commit 06b695e) onto current main; closes the gaps recorded on REQ-017 and REQ-013.
+  - The source's own `make_ai.py` answers a hidden `_manifest` command with its template-managed, legal,
+    presentation and skill file lists, so a file the template added after your copy was written is merged on
+    the first update. A source too old to answer falls back to the running copy's lists, with a note.
+  - Manifest entries that are absolute or contain `..` are dropped with a warning: a remote source must not
+    be able to write outside the workspace.
+  - `--source https://...` (or `ssh://`, `git://`, `file://`, `user@host:path`) clones the repository in full
+    to a temporary directory, removed afterwards. A Windows path such as `C:\dev\...` is never read as a URL.
+    `.ai/omni-version.json` records the URL, not the deleted temporary path.
+  - Tests: `tests/test_update_source.py` (13).
 
 ## 2026-11-12
 ### Added
