@@ -41,6 +41,9 @@
     finding still counts against `fail_on`. Without it, Omni main's adopt-loop test fails against
     the current Arbiter: the planted `verify=False` no longer blocks.
   - `docs/arbiter-integration.md` section 9 records both settings.
+- `REQ-064` | Checklists | `.ai/checklists/pre-completion.md` asks that `./omni gate` passes (it includes the
+  Arbiter gate when the workspace adopted Arbiter), or that the reason it does not is stated or the rule waived.
+  The checklist is template-managed, so `omni adopt` and `omni update` carry the line to adopting projects.
 - `REQ-063` | Graph | Finding nodes carry the Arbiter reviewer's verdict from `.arbiter/knowledge.json`.
   The idea of PR #12's add_arbiter_layer, applied to main's existing `finding` nodes (no new node kinds).
   - `verdict` (`true_positive`/`false_positive`), `verdict_reviewer`, `verdict_at`, `verdict_entry_point`

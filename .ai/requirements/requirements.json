@@ -2155,6 +2155,32 @@
       ]
     },
     {
+      "id": "REQ-064",
+      "category": "Process",
+      "title": "Pre-completion checklist requires ./omni gate to pass, including the Arbiter gate when adopted",
+      "description": "Adds one item to .ai/checklists/pre-completion.md: ./omni gate passes (it includes the Arbiter gate when the workspace adopted Arbiter), or the reason it does not is stated, or the failing rule is waived. The checklist is template-managed (TEMPLATE_MANAGED_FILES), so omni adopt copies it and omni update merges it into adopting projects; this file is the template, there is no separate copy. The vendored arbiter/.ai/checklists/pre-completion.md belongs to the Arbiter subtree and is not changed here.",
+      "priority": "low",
+      "status": "completed",
+      "minimum_access_scope": [
+        ".ai/checklists/pre-completion.md",
+        "CHANGELOG.md"
+      ],
+      "acceptance_criteria": [
+        "The pre-completion checklist names ./omni gate and the Arbiter gate",
+        "Full test suite passes"
+      ],
+      "validation_required": [
+        "python -m unittest discover -s tests",
+        "./omni gate"
+      ],
+      "documentation_required": [
+        "CHANGELOG.md"
+      ],
+      "risk_notes": [
+        "none"
+      ]
+    },
+    {
       "id": "REQ-065",
       "category": "Integration",
       "title": "Gate keeps its strictness under Arbiter main bce5e47: --config arbiter.yaml and gate.tier_mode legacy",
