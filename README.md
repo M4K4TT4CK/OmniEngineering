@@ -493,7 +493,9 @@ code. It holds the integration (the `omni arbiter` commands, the gate rule,
 the MCP entry, doctor checks, the graph's findings layer) and a pin: one line
 in `make_ai.py`, `ARBITER_PINNED_COMMIT`, naming the Arbiter commit to install.
 `omni arbiter install`, `sync` and `update` install that commit by default, and
-CI reads the same constant (REQ-066, REQ-067). This repository vendored a copy
+CI reads the same constant (REQ-066, REQ-067). An adopted project follows the
+pin: when `omni update` brings a newer one, it reinstalls Arbiter at it
+(REQ-068, below). This repository vendored a copy
 under `arbiter/` from 2026-10-09 to 2026-12-17.
 
 **Moving to a newer Arbiter** is one command on a branch, then a pull request:
@@ -568,8 +570,25 @@ version and its source under `arbiter` in `.ai/omni-version.json`, next to the
 template ref (`omni update` keeps that key). `omni doctor` warns when the
 installed `arbiter` no longer matches the record, and `omni update` warns when
 your `completion.arbiter_gate` rule runs a different command than the current
-template; the rule is yours, so update never rewrites it. One command brings
-all of it level, and a narrower one does the package-and-rule part:
+template; the rule is yours, so update never rewrites it.
+
+**Taking a newer Arbiter (REQ-068).** "Latest" means the newest Arbiter commit
+OmniEngineering's CI has checked: the pin in the template. When Arbiter was
+installed from its own repository, `./omni update` reinstalls it at the pin the
+updated template carries, by running the new `make_ai.py`'s
+`arbiter update --keep-rule` (your gate rule is left alone). `--skip-arbiter`
+turns that off and `--dry-run` only prints it. A fork, a local checkout, a
+vendored `arbiter/` subtree or a conflicted `make_ai.py` is left alone, and a
+failed reinstall (on Windows, a running `arbiter mcp` server locks
+`arbiter.exe`) prints the command to rerun without failing the update.
+`omni arbiter update` and `sync` with no `--source` also move to the pin, and
+`omni doctor` warns while the recorded commit lags it, which is how the
+`omni update` that first delivers this change, still running the old code, is
+followed up. Arbiter `main` before Omni's CI has checked it is
+`./omni arbiter update --ref main`.
+
+One command brings all of it level, and a narrower one does the
+package-and-rule part:
 
 ```bash
 ./omni arbiter sync --dry-run       # prints the steps and their commands, runs nothing

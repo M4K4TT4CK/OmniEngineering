@@ -3811,6 +3811,7 @@ def build_doctor_report(probe: bool = False) -> DoctorReport:
     validate_vendored_workspaces(report)
     validate_arbiter_baseline(report)
     validate_arbiter_version(report)
+    validate_arbiter_pin(report)  # REQ-068
     validate_arbiter_parser(report)
     validate_omni_version_present(report)
     report.posture = compute_posture()
@@ -4907,6 +4908,27 @@ def validate_arbiter_version(report: DoctorReport) -> None:
         report.pass_check(f"Installed Arbiter {installed} matches {OMNI_VERSION_FILE}")
 
 
+def validate_arbiter_pin(report: DoctorReport) -> None:
+    """REQ-068: an Arbiter recorded from its own repository at another commit than this
+    template's pin is behind what CI checked: `omni update` brought a newer pin, or the
+    install predates it. A local checkout, a fork or another URL is not compared."""
+    info = read_omni_version_file()
+    recorded = info.get("arbiter") if isinstance(info, dict) else None
+    if not isinstance(recorded, dict):
+        return
+    source = str(recorded.get("source") or "")
+    if not source or arbiter_source_behind_pin(source) is None:
+        if source and _is_official_arbiter_url(_split_git_ref(source)[0]):
+            report.pass_check(f"Recorded Arbiter is at the template pin {ARBITER_PINNED_COMMIT[:12]}")
+        return
+    ref = _split_git_ref(source)[1]
+    report.warning(
+        f"Arbiter is behind the template pin: {OMNI_VERSION_FILE} records "
+        f"{(ref or 'no commit')[:12]}, this template pins {ARBITER_PINNED_COMMIT[:12]}. "
+        "Run `omni arbiter update --keep-rule` to reinstall at the pin and re-record it"
+    )
+
+
 def warn_arbiter_rule_drift(target_root: Path) -> bool:
     """Print a note when the adopter's `completion.arbiter_gate` runs a different command
     than the current template. Warn only: the rule is adopter-owned, `omni update` never
@@ -4946,6 +4968,27 @@ def arbiter_source_at(source: str, ref: str) -> str:
     """`source` (a git+ URL, with or without a ref) pinned to `ref`."""
     url, _ = _split_git_ref(source)
     return f"{url}@{ref}"
+
+
+def _is_official_arbiter_url(url: str) -> bool:
+    """`url` (a pip `git+` URL without its ref) names Arbiter's own repository."""
+    plain = url[4:] if url.startswith("git+") else url
+    plain = plain.rstrip("/")
+    if plain.endswith(".git"):
+        plain = plain[:-4]
+    return plain.lower() == ARBITER_REPO_URL.lower()
+
+
+def arbiter_source_behind_pin(source: str) -> str | None:
+    """REQ-068: when `source` is Arbiter's own repository at a commit other than this
+    template's pin (or at no commit), the pinned default it should move to; else None.
+    A local checkout, a fork or another URL is the adopter's choice and is left alone."""
+    url, ref = _split_git_ref(source)
+    if not url.startswith("git+") or not _is_official_arbiter_url(url):
+        return None
+    if ref == ARBITER_PINNED_COMMIT:
+        return None
+    return ARBITER_DEFAULT_SOURCE
 
 
 def installed_arbiter_commit() -> str | None:
@@ -5025,6 +5068,11 @@ def run_arbiter_update(args: argparse.Namespace) -> int:
     recorded = recorded if isinstance(recorded, dict) else {}
     source = args.source or str(recorded.get("source") or "") or ARBITER_DEFAULT_SOURCE
     ref = getattr(args, "ref", None)
+    subtree_here = (target_root / "arbiter" / "pyproject.toml").is_file()
+    pinned = None if (args.source or ref or subtree_here) else arbiter_source_behind_pin(source)
+    if pinned:
+        print(f"Following the template pin: {source} -> {pinned}")
+        source = pinned
     if ref:
         if not source.startswith("git+"):
             print(f"--ref needs a git+ source to pin; {source} is not one (pass --source git+URL)", file=sys.stderr)
@@ -5035,7 +5083,7 @@ def run_arbiter_update(args: argparse.Namespace) -> int:
     status = 0
 
     print(f"Arbiter update in {target_root}")
-    print(f"Source: {source}{' (recorded at install)' if not args.source and recorded.get('source') else ''}")
+    print(f"Source: {source}{' (recorded at install)' if not args.source and not pinned and recorded.get('source') else ''}")
     print(f"Recorded version: {recorded.get('version') or 'none'}")
     print(f"Mode: {'dry-run' if dry_run else 'apply'}")
     print("")
@@ -5187,6 +5235,10 @@ def run_arbiter_sync(args: argparse.Namespace) -> int:
     origin = "given" if args.source else ("recorded at install" if recorded_source else "default")
     branch = str(getattr(args, "branch", None) or "main")
     subtree = (target_root / "arbiter" / "pyproject.toml").is_file()
+    pinned = None if (args.source or subtree) else arbiter_source_behind_pin(source)
+    if pinned:
+        print(f"Following the template pin: {source} -> {pinned}")
+        source, origin = pinned, "template pin"
     dry_run = bool(args.dry_run)
     omni = _omni_cli_argv()
 
@@ -5427,6 +5479,44 @@ def run_update(args: argparse.Namespace) -> int:
         return _run_update(args, source_root, Path(".").resolve(), recorded)
 
 
+def _arbiter_after_update(target_root: Path, dry_run: bool) -> None:
+    """REQ-068: after `omni update` writes the template, reinstall Arbiter at the pin the
+    new make_ai.py carries, by running that file's `arbiter update --keep-rule` in a fresh
+    process (this process still holds the old pin). Skipped when no Arbiter is recorded or
+    `arbiter/` is a vendored subtree (its owner pulls it). A failure is reported with the
+    command to rerun and does not fail the update: the template files are already written."""
+    info = read_omni_version_file(target_root)
+    if not isinstance(info, dict) or not isinstance(info.get("arbiter"), dict):
+        return
+    if (target_root / "arbiter" / "pyproject.toml").is_file():
+        print("- Arbiter: vendored arbiter/ subtree, not reinstalled (run `omni arbiter sync` to pull it)")
+        return
+    source = str(info["arbiter"].get("source") or "")
+    if not _is_official_arbiter_url(_split_git_ref(source)[0]):
+        print(f"- Arbiter: installed from {source or 'an unrecorded source'}, not the pinned repository; left alone")
+        return
+    command = [sys.executable, str(target_root / "make_ai.py"), "arbiter", "update", "--keep-rule"]
+    rerun = "./omni arbiter update --keep-rule"
+    if dry_run:
+        print(f"- Arbiter: would run `{rerun}` (reinstall at the template's pin; --skip-arbiter skips it)")
+        return
+    print("")
+    print(f"Arbiter: reinstalling at the template's pin (`{rerun}`; --skip-arbiter skips this)")
+    try:
+        completed = subprocess.run(command, cwd=target_root, timeout=1800)
+        code = completed.returncode
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"  could not run it: {error}", file=sys.stderr)
+        code = 1
+    if code != 0:
+        print(
+            f"Arbiter was not reinstalled (exit {code}); the template update itself is complete. "
+            f"Fix the error above (on Windows, close anything running `arbiter`, such as an MCP server), "
+            f"then run `{rerun}`.",
+            file=sys.stderr,
+        )
+
+
 def _run_update(args: argparse.Namespace, source_root: Path, target_root: Path, recorded_source: str | None = None) -> int:
     """`recorded_source` is what .ai/omni-version.json keeps as the source: the URL for a cloned source, since the
     temporary clone directory is gone once the update ends."""
@@ -5528,6 +5618,8 @@ def _run_update(args: argparse.Namespace, source_root: Path, target_root: Path, 
             make_ai_changed = True
 
     if args.dry_run:
+        if not getattr(args, "skip_arbiter", False):
+            _arbiter_after_update(target_root, dry_run=True)
         print("")
         print("Dry run: no files written.")
         return 1 if conflicts else 0
@@ -5541,6 +5633,11 @@ def _run_update(args: argparse.Namespace, source_root: Path, target_root: Path, 
         print("make_ai.py changed -- re-running sync in a fresh process so the new")
         print("templates regenerate entrypoint/pointer/ignore files correctly.")
         subprocess.run([sys.executable, str(make_ai_path), "sync"], cwd=target_root)
+
+    if "make_ai.py" in conflicts:
+        print("- Arbiter: not reinstalled while make_ai.py has a conflict; run `omni arbiter update --keep-rule` after resolving it")
+    elif not getattr(args, "skip_arbiter", False) and make_ai_path.is_file():
+        _arbiter_after_update(target_root, dry_run=False)
 
     if conflicts:
         print("")
@@ -7424,6 +7521,15 @@ def build_parser() -> argparse.ArgumentParser:
             "adopted OmniEngineering before update-tracking existed."
         ),
     )
+    update_parser.add_argument(
+        "--skip-arbiter",
+        action="store_true",
+        help=(
+            "Do not reinstall Arbiter afterwards. By default, when Arbiter is recorded from its own "
+            "repository, update runs the new make_ai.py's `arbiter update --keep-rule`, which moves it "
+            "to the pin the updated template carries (REQ-068)."
+        ),
+    )
 
     requirement_parser = subparsers.add_parser(
         "requirement",
@@ -7691,7 +7797,7 @@ def build_parser() -> argparse.ArgumentParser:
     arbiter_baseline_parser.add_argument("--force", action="store_true", help="With --refresh: proceed even when the last gate report failed or is missing.")
     arbiter_update_parser = arbiter_subparsers.add_parser(
         "update",
-        help="Upgrade Arbiter: pip --upgrade, the completion.arbiter_gate rule to the current template, a vendored arbiter/ subtree pull, and re-record the version.",
+        help="Reinstall Arbiter (at the template pin when it came from Arbiter's repository), the completion.arbiter_gate rule to the current template, a vendored arbiter/ subtree pull, and re-record the version.",
     )
     arbiter_update_parser.add_argument("--target", default=".", help="Project root (default: current directory).")
     arbiter_update_parser.add_argument("--source", default=None,
@@ -7702,11 +7808,11 @@ def build_parser() -> argparse.ArgumentParser:
     arbiter_update_parser.add_argument("--keep-rule", action="store_true", help="Leave the completion.arbiter_gate rule as it is.")
     arbiter_update_parser.add_argument("--squash", action="store_true", help="Pull the vendored arbiter/ subtree with --squash (only for a history that was squashed).")
     arbiter_update_parser.add_argument("--force", action="store_true", help="Pull the subtree even when --squash disagrees with how arbiter/ was added.")
-    arbiter_update_parser.add_argument("--skip-pip", action="store_true", help="Do not pip install --upgrade.")
+    arbiter_update_parser.add_argument("--skip-pip", action="store_true", help="Do not reinstall the package with pip.")
     arbiter_update_parser.add_argument("--dry-run", action="store_true", help="Print every command without running or writing anything.")
     arbiter_sync_parser = arbiter_subparsers.add_parser(
         "sync",
-        help="Level everything in one go: pull the vendored arbiter/ subtree (or pip --upgrade), reinstall, re-record the version, "
+        help="Level everything in one go: pull the vendored arbiter/ subtree (or reinstall at the template pin), reinstall, re-record the version, "
              "refresh the baseline and run doctor; stops at the first failing step.",
     )
     arbiter_sync_parser.add_argument("--target", default=".", help="Project root (default: current directory).")
