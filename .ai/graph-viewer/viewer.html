@@ -1439,14 +1439,16 @@
     var src = copyRow('source', where, 'Copy path:line to the clipboard.');
     if (root && n.file) { var link = el('a', 'mini', 'open in editor'); link.href = 'vscode://file/' + root + '/' + n.file + (a.line ? ':' + a.line : ''); link.setAttribute('data-tip', 'Open ' + where + ' in VS Code (vscode://file/... link, using the absolute path the graph was built from).'); link.style.marginLeft = '6px'; src.appendChild(link); }
     d.appendChild(src);
-    [['rule', a.rule_id, null], ['severity', a.severity, sevColor(a.severity)], ['category', a.dimension, dimColor(a.dimension)], ['status', a.status, null]].forEach(function (f) {
+    [['rule', a.rule_id, null], ['severity', a.severity, sevColor(a.severity)], ['category', a.dimension, dimColor(a.dimension)], ['status', a.status, null],
+     // REQ-063: the Arbiter reviewer's adjudication (.arbiter/knowledge.json), when there is one
+     ['verdict', a.verdict ? a.verdict + (a.verdict_reviewer ? ' by ' + a.verdict_reviewer : '') + (a.verdict_at ? ' at ' + a.verdict_at : '') : '', null]].forEach(function (f) {
       if (!f[1]) return; var row = el('div', 'edge'); row.style.cursor = 'default'; row.appendChild(el('span', 't', f[0]));
       if (f[2]) { var sw = el('span', 'sw'); sw.style.background = f[2]; sw.style.marginRight = '4px'; row.appendChild(sw); }
       row.appendChild(el('span', 'n', f[1])); d.appendChild(row);
     });
     if (n.summary) d.appendChild(el('div', 'summary', n.summary));
     // REQ-054: what the rule found and how to fix it (the rule author's words; the evidence line is never in the graph)
-    [['Finding', a.description, ''], ['Fix', a.remediation ? a.remediation + (a.remediation_source ? '\n(source: ' + a.remediation_source + ')' : '') : '', ' fix']].forEach(function (b) {
+    [['Finding', a.description, ''], ['Fix', a.remediation ? a.remediation + (a.remediation_source ? '\n(source: ' + a.remediation_source + ')' : '') : '', ' fix'], ['Verdict note', a.verdict_note, '']].forEach(function (b) {
       if (!b[1]) return; var box = el('div', 'fblock' + b[2]); box.appendChild(el('span', 'fl', b[0])); box.appendChild(el('div', 'fx', b[1])); d.appendChild(box);
     });
     var tags = (a.tags || []).filter(function (t) { return t.indexOf('req:') !== 0; }); if (tags.length) d.appendChild(el('div', 'dim', 'tags: ' + tags.join(', ')));

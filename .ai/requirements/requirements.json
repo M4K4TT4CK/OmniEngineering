@@ -2087,6 +2087,100 @@
       ]
     },
     {
+      "id": "REQ-062",
+      "category": "Feature",
+      "title": "omni update asks --source which files it manages, and accepts a git URL as --source",
+      "description": "Ported from PR #12 commit 06b695e onto current main, closing the update-mechanism gaps recorded on REQ-017 and REQ-013. omni update now asks the --source checkout's own make_ai.py (hidden _manifest command) for its template-managed, legal, presentation and skill file lists instead of trusting the running copy's built-in TEMPLATE_MANAGED_FILES, falling back to the built-in lists with a note when the source predates the command. --source may be a git URL (https, ssh, git, file, or SCP-style user@host:path), cloned in full to a temporary directory that is removed afterwards; the URL, not the temporary path, is recorded in .ai/omni-version.json.",
+      "priority": "medium",
+      "status": "completed",
+      "minimum_access_scope": [
+        "make_ai.py",
+        "tests/test_update_source.py",
+        "README.md",
+        "CHANGELOG.md"
+      ],
+      "acceptance_criteria": [
+        "A file listed only by the source's manifest is merged into the target",
+        "A source without _manifest falls back to the built-in lists and says so",
+        "Manifest entries that are absolute or contain .. are dropped with a warning",
+        "A URL source is cloned with full history and the temporary clone is removed on exit",
+        "A failed clone exits 1 with the git error",
+        "omni-version.json records the URL for a cloned source",
+        "Full test suite passes"
+      ],
+      "validation_required": [
+        "python -m unittest discover -s tests"
+      ],
+      "documentation_required": [
+        "README.md",
+        "CHANGELOG.md"
+      ],
+      "risk_notes": [
+        "A remote --source now decides which paths are written into the target; only relative paths inside it are accepted",
+        "Cloning a large remote in full can be slow"
+      ]
+    },
+    {
+      "id": "REQ-063",
+      "category": "Feature",
+      "title": "Graph finding nodes carry the Arbiter reviewer's verdict from .arbiter/knowledge.json",
+      "description": "Ports the idea of PR #12 commit 653bbcb's add_arbiter_layer onto main's existing finding nodes: when .arbiter/knowledge.json holds an adjudication for a finding id, the node gains flat verdict, verdict_reviewer, verdict_at, verdict_entry_point and verdict_note attributes, read the way Arbiter's Verdict.from_stored reads both ledger schemas. graph why, graph findings (text and JSON), the MCP graph_findings tool and the viewer show it. No arbiter_finding kind, waiver nodes or omni waive <finding-id> were ported. Suppressed findings stay out of the graph even when adjudicated, because existing tests and the doctor/findings counts treat the graph as unsuppressed findings only.",
+      "priority": "medium",
+      "status": "completed",
+      "minimum_access_scope": [
+        "omni_graph.py",
+        ".ai/graph-viewer/viewer.html",
+        "tests/test_graph_verdicts.py",
+        "docs/arbiter-integration.md",
+        "CHANGELOG.md"
+      ],
+      "acceptance_criteria": [
+        "A schema 2 verdict appears on its finding node with reviewer and time",
+        "A schema 1 string verdict appears with reviewer unattributed",
+        "Findings without a verdict and verdicts other than true_positive/false_positive add nothing",
+        "A corrupt knowledge file adds a graph note and the build continues",
+        "knowledge.json is a graph staleness input",
+        "Full test suite passes"
+      ],
+      "validation_required": [
+        "python -m unittest discover -s tests"
+      ],
+      "documentation_required": [
+        "docs/arbiter-integration.md",
+        "CHANGELOG.md"
+      ],
+      "risk_notes": [
+        "A disputed suppressed finding is still not traceable in the graph",
+        "Verdict notes are reviewer prose copied into the graph trimmed to 600 characters"
+      ]
+    },
+    {
+      "id": "REQ-064",
+      "category": "Process",
+      "title": "Pre-completion checklist requires ./omni gate to pass, including the Arbiter gate when adopted",
+      "description": "Adds one item to .ai/checklists/pre-completion.md: ./omni gate passes (it includes the Arbiter gate when the workspace adopted Arbiter), or the reason it does not is stated, or the failing rule is waived. The checklist is template-managed (TEMPLATE_MANAGED_FILES), so omni adopt copies it and omni update merges it into adopting projects; this file is the template, there is no separate copy. The vendored arbiter/.ai/checklists/pre-completion.md belongs to the Arbiter subtree and is not changed here.",
+      "priority": "low",
+      "status": "completed",
+      "minimum_access_scope": [
+        ".ai/checklists/pre-completion.md",
+        "CHANGELOG.md"
+      ],
+      "acceptance_criteria": [
+        "The pre-completion checklist names ./omni gate and the Arbiter gate",
+        "Full test suite passes"
+      ],
+      "validation_required": [
+        "python -m unittest discover -s tests",
+        "./omni gate"
+      ],
+      "documentation_required": [
+        "CHANGELOG.md"
+      ],
+      "risk_notes": [
+        "none"
+      ]
+    },
+    {
       "id": "REQ-065",
       "category": "Integration",
       "title": "Gate keeps its strictness under Arbiter main bce5e47: --config arbiter.yaml and gate.tier_mode legacy",

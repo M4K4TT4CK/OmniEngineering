@@ -41,6 +41,29 @@
     finding still counts against `fail_on`. Without it, Omni main's adopt-loop test fails against
     the current Arbiter: the planted `verify=False` no longer blocks.
   - `docs/arbiter-integration.md` section 9 records both settings.
+- `REQ-064` | Checklists | `.ai/checklists/pre-completion.md` asks that `./omni gate` passes (it includes the
+  Arbiter gate when the workspace adopted Arbiter), or that the reason it does not is stated or the rule waived.
+  The checklist is template-managed, so `omni adopt` and `omni update` carry the line to adopting projects.
+- `REQ-063` | Graph | Finding nodes carry the Arbiter reviewer's verdict from `.arbiter/knowledge.json`.
+  The idea of PR #12's add_arbiter_layer, applied to main's existing `finding` nodes (no new node kinds).
+  - `verdict` (`true_positive`/`false_positive`), `verdict_reviewer`, `verdict_at`, `verdict_entry_point`
+    and `verdict_note`, read from both ledger schemas the way Arbiter reads them; a schema 1 string entry is
+    `unattributed`.
+  - Shown by `omni graph why`, `omni graph findings` (text and `--json`), the MCP `graph_findings` tool and
+    the viewer's finding panel. A change to the knowledge file makes the graph stale for `--if-stale`.
+  - Suppressed findings are still left out of the graph, adjudicated or not.
+  - Tests: `tests/test_graph_verdicts.py` (10).
+- `REQ-062` | omni update | `omni update` asks `--source` which files it manages, and `--source` may be a git URL.
+  Ported from PR #12 (commit 06b695e) onto current main; closes the gaps recorded on REQ-017 and REQ-013.
+  - The source's own `make_ai.py` answers a hidden `_manifest` command with its template-managed, legal,
+    presentation and skill file lists, so a file the template added after your copy was written is merged on
+    the first update. A source too old to answer falls back to the running copy's lists, with a note.
+  - Manifest entries that are absolute or contain `..` are dropped with a warning: a remote source must not
+    be able to write outside the workspace.
+  - `--source https://...` (or `ssh://`, `git://`, `file://`, `user@host:path`) clones the repository in full
+    to a temporary directory, removed afterwards. A Windows path such as `C:\dev\...` is never read as a URL.
+    `.ai/omni-version.json` records the URL, not the deleted temporary path.
+  - Tests: `tests/test_update_source.py` (13).
 
 ## 2026-11-12
 ### Added

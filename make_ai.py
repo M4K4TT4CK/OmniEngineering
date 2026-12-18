@@ -1,4 +1,5 @@
 import argparse
+import contextlib
 import fnmatch
 import hashlib
 import json
@@ -884,9 +885,10 @@ def three_way_merge(ours: str, base: str, theirs: str) -> tuple[str, bool]:
         return result.stdout, result.returncode == 0
 
 
-def write_omni_version_file(source_root: Path, target_root: Path) -> None:
+def write_omni_version_file(source_root: Path, target_root: Path, recorded_source: str | None = None) -> None:
     """Record the template source and ref. Keys this function does not own (such as
-    the `arbiter` block `record_arbiter_version` writes) are read back and kept."""
+    the `arbiter` block `record_arbiter_version` writes) are read back and kept.
+    `recorded_source` replaces the path when the checkout was a temporary clone of a URL (REQ-062)."""
     path = target_root / OMNI_VERSION_FILE
     payload: dict[str, Any] = {}
     if path.is_file():
@@ -897,7 +899,7 @@ def write_omni_version_file(source_root: Path, target_root: Path) -> None:
         if isinstance(existing, dict):
             payload = existing
     payload.update({
-        "source": str(source_root),
+        "source": recorded_source or str(source_root),
         "ref": git_current_ref(source_root),
         "last_synced_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     })
@@ -5280,10 +5282,154 @@ def update_skill_files(target_root: Path) -> list[str]:
     return []
 
 
-def run_update(args: argparse.Namespace) -> int:
-    source_root = Path(args.source).resolve()
-    target_root = Path(".").resolve()
+MANIFEST_COMMAND = "_manifest"
 
+
+def source_manifest() -> dict[str, list[str]]:
+    """The file lists this checkout manages, as `omni update` on an older copy asks for them (REQ-062)."""
+    return {
+        "template_managed_files": list(TEMPLATE_MANAGED_FILES),
+        "adoption_legal_files": list(ADOPTION_LEGAL_FILES),
+        "adoption_presentation_files": list(ADOPTION_PRESENTATION_FILES),
+        "update_skill_files": list(UPDATE_SKILL_FILES),
+    }
+
+
+def run_manifest() -> int:
+    """Hidden `_manifest` command: print `source_manifest()` as JSON and nothing else. It is dispatched before argparse
+    so it never shows in --help or the README's command reference."""
+    print(json.dumps(source_manifest()))
+    return 0
+
+
+def _safe_manifest_path(value: Any) -> bool:
+    """A manifest entry is written into the target, so it must be a plain relative path inside it."""
+    if not isinstance(value, str) or not value.strip():
+        return False
+    text = value.replace("\\", "/")
+    if text.startswith("/") or re.match(r"^[A-Za-z]:", text):
+        return False
+    return ".." not in text.split("/")
+
+
+def fetch_source_manifest(source_root: Path) -> dict[str, list[str]] | None:
+    """Ask --source's own make_ai.py which files it manages (REQ-062, closing REQ-017's gap).
+
+    Without this, `omni update` used the running copy's TEMPLATE_MANAGED_FILES -- the target's own, possibly old,
+    make_ai.py -- so a file the source added later was never discovered. Returns None when the source predates the
+    `_manifest` command or answers with something unusable; the caller then falls back to the built-in lists.
+    Entries that are not plain relative paths are dropped with a warning."""
+    script = source_root / "make_ai.py"
+    if not script.is_file():
+        return None
+    try:
+        result = subprocess.run(
+            [sys.executable, str(script), MANIFEST_COMMAND],
+            cwd=source_root, capture_output=True, text=True, timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode != 0:
+        return None
+    try:
+        raw = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(raw, dict) or not isinstance(raw.get("template_managed_files"), list):
+        return None
+    manifest: dict[str, list[str]] = {}
+    for key, value in raw.items():
+        if not isinstance(value, list):
+            continue
+        kept = [item for item in value if _safe_manifest_path(item)]
+        for item in value:
+            if item not in kept:
+                print(f"Warning: ignoring unsafe path {item!r} in --source's {key}.", file=sys.stderr)
+        manifest[str(key)] = kept
+    return manifest
+
+
+# A scheme, or SCP-style `user@host:` -- not just any colon, since a Windows path (C:\...) has one too.
+_REMOTE_GIT_URL_RE = re.compile(r"^(https?|git|ssh|file)://|^[\w][\w.-]*@[\w.-]+:")
+
+
+def _is_remote_git_url(source: str) -> bool:
+    """True when --source is a git URL to clone rather than a local checkout path (REQ-062, closing REQ-013's gap)."""
+    return bool(_REMOTE_GIT_URL_RE.match(source))
+
+
+@contextlib.contextmanager
+def resolve_update_source(source: str):
+    """Yield a local checkout for --source: the path itself, or a temporary full clone of a URL that is removed on
+    exit. The clone is full, not shallow: the 3-way merge reads files at the target's recorded base ref, which a
+    `--depth 1` clone would not contain. Yields None (after printing why) when the clone fails."""
+    if not _is_remote_git_url(source):
+        yield Path(source).resolve()
+        return
+    with tempfile.TemporaryDirectory(prefix="omni-update-source-", ignore_cleanup_errors=True) as tmp:
+        clone = Path(tmp) / "source"
+        try:
+            result = subprocess.run(
+                ["git", "clone", "--quiet", "--", source, str(clone)],
+                capture_output=True, text=True, timeout=600,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            print(f"Failed to clone update source {source}: {exc}", file=sys.stderr)
+            yield None
+            return
+        if result.returncode != 0:
+            print(f"Failed to clone update source {source}:", file=sys.stderr)
+            print(result.stderr.strip(), file=sys.stderr)
+            yield None
+            return
+        print(f"Cloned update source {source} into a temporary directory.")
+        try:
+            yield clone
+        finally:
+            _make_tree_writable(clone)
+
+
+def _make_tree_writable(path: Path) -> None:
+    """git marks pack files read-only; on Windows that stops TemporaryDirectory from removing the clone."""
+    for current, _dirs, files in os.walk(path):
+        for name in files:
+            try:
+                os.chmod(os.path.join(current, name), 0o600)
+            except OSError:
+                pass
+
+
+def update_file_list(args: argparse.Namespace, source_root: Path, target_root: Path) -> list[str]:
+    """The files to merge: the lists --source itself manages (its `_manifest`), else this copy's built-in lists."""
+    manifest = fetch_source_manifest(source_root)
+    if manifest is None:
+        print(
+            "Note: --source predates the `_manifest` command, so this update uses this copy's own file list and cannot "
+            "discover files --source added since. Run `omni update` again after this one to pick them up."
+        )
+        print("")
+        manifest = source_manifest()
+    files = list(manifest.get("template_managed_files") or [])
+    if args.include_legal:
+        files.extend(manifest.get("adoption_legal_files", ADOPTION_LEGAL_FILES))
+    if args.include_presentation:
+        files.extend(manifest.get("adoption_presentation_files", ADOPTION_PRESENTATION_FILES))
+    if update_skill_files(target_root):  # only where the target uses Claude Code
+        files.extend(manifest.get("update_skill_files", UPDATE_SKILL_FILES))
+    return list(dict.fromkeys(files))
+
+
+def run_update(args: argparse.Namespace) -> int:
+    with resolve_update_source(args.source) as source_root:
+        if source_root is None:
+            return 1
+        recorded = args.source if _is_remote_git_url(args.source) else None
+        return _run_update(args, source_root, Path(".").resolve(), recorded)
+
+
+def _run_update(args: argparse.Namespace, source_root: Path, target_root: Path, recorded_source: str | None = None) -> int:
+    """`recorded_source` is what .ai/omni-version.json keeps as the source: the URL for a cloned source, since the
+    temporary clone directory is gone once the update ends."""
     if not source_root.is_dir():
         print(f"Update source is not a directory: {source_root}", file=sys.stderr)
         return 1
@@ -5296,8 +5442,8 @@ def run_update(args: argparse.Namespace) -> int:
         if current_ref is None:
             print(f"Update source is not a git checkout: {source_root}", file=sys.stderr)
             return 1
-        write_omni_version_file(source_root, target_root)
-        print(f"Bootstrapped {target_root / OMNI_VERSION_FILE} against {source_root} @ {current_ref[:12]}.")
+        write_omni_version_file(source_root, target_root, recorded_source)
+        print(f"Bootstrapped {target_root / OMNI_VERSION_FILE} against {recorded_source or source_root} @ {current_ref[:12]}.")
         print(
             "No files were merged -- this only records today as the starting point for "
             "future merges. Run `omni update --source ...` (without --bootstrap) next "
@@ -5331,14 +5477,9 @@ def run_update(args: argparse.Namespace) -> int:
         print(f"Update source is not a git checkout: {source_root}", file=sys.stderr)
         return 1
 
-    files = list(TEMPLATE_MANAGED_FILES)
-    if args.include_legal:
-        files.extend(ADOPTION_LEGAL_FILES)
-    if args.include_presentation:
-        files.extend(ADOPTION_PRESENTATION_FILES)
-    files.extend(update_skill_files(target_root))
+    files = update_file_list(args, source_root, target_root)
 
-    print(f"OmniEngineering update source: {source_root} @ {current_ref[:12]}")
+    print(f"OmniEngineering update source: {recorded_source or source_root} @ {current_ref[:12]}")
     print(f"Base ref (last sync): {base_ref[:12]}")
     print(f"Mode: {'dry-run' if args.dry_run else 'apply'}")
     print("")
@@ -5391,7 +5532,7 @@ def run_update(args: argparse.Namespace) -> int:
         print("Dry run: no files written.")
         return 1 if conflicts else 0
 
-    write_omni_version_file(source_root, target_root)
+    write_omni_version_file(source_root, target_root, recorded_source)
     warn_arbiter_rule_drift(target_root)
 
     make_ai_path = target_root / "make_ai.py"
@@ -7254,7 +7395,10 @@ def build_parser() -> argparse.ArgumentParser:
     update_parser.add_argument(
         "--source",
         required=True,
-        help="Path to a git checkout of OmniEngineering to update from.",
+        help=(
+            "Path to a git checkout of OmniEngineering to update from, or a git URL "
+            "(https://, ssh://, git://, file://, or user@host:path) to clone into a temporary directory."
+        ),
     )
     update_parser.add_argument(
         "--include-legal",
@@ -7759,6 +7903,9 @@ def run_components_dupes(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    raw_argv = sys.argv[1:] if argv is None else argv
+    if raw_argv[:1] == [MANIFEST_COMMAND]:  # REQ-062: hidden, asked for by `omni update` on an older copy
+        return run_manifest()
     parser = build_parser()
     args = parser.parse_args(argv)
 

@@ -222,6 +222,17 @@ finding text and the fix, each trimmed to 600 characters) with its
 `remediation_source`; the evidence snippet, which quotes the scanned code, never
 reaches the graph or the viewer.
 
+(REQ-063) When `.arbiter/knowledge.json` holds a reviewer's adjudication for a
+finding's id, the finding node also carries `verdict` (`true_positive` or
+`false_positive`), `verdict_reviewer`, `verdict_at`, `verdict_entry_point` and
+`verdict_note` (empty ones left out). Both ledger schemas are read: a schema 1
+entry (`"false_positive:note"`) has no attribution, so its reviewer is
+`unattributed`. `omni graph why`, `omni graph findings`, the MCP
+`graph_findings` tool and the viewer's finding panel show it. A suppressed
+finding is still left out of the graph, verdict or not, so suppressed findings
+stay out of every count that reads the graph. A change to the knowledge file
+makes the graph stale for `--if-stale`.
+
 Edges:
 
 | Edge | From → to | Meaning |

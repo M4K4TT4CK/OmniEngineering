@@ -2635,6 +2635,7 @@ def build_inputs(root: Path, cfg: dict[str, Any] | None = None) -> dict[str, Any
     cfg = cfg or graph_config(root)
     files: dict[str, int | None] = {}
     tracked: list[str] = [GRAPH_CONFIG_PATH, str(cfg.get("failure_ledger") or FAILURE_LEDGER_PATH), str(cfg.get("test_suites_file") or TEST_SUITES_PATH)]
+    tracked.append(ARBITER_KNOWLEDGE_PATH)  # REQ-063: a new verdict changes the finding nodes
     tracked.extend(str(rel) for rel in cfg.get("requirements_files") or [])
     for rel in tracked:
         try:
@@ -3940,6 +3941,12 @@ _FINDING_ATTR_KEYS = (
     "tier",  # REQ-065: Arbiter's precision tier (verified, advisory, inferred); "" from a report older than tiers
 )
 _FINDING_TEXT_LIMIT = 600  # the failure ledger's fix_summary limit
+# REQ-063: Arbiter's adjudication ledger. Its `adjudicated` map is finding id -> verdict; schema 2 stores
+# {verdict, reviewer, at, entry_point, note}, schema 1 a bare "true_positive" or "false_positive:note"
+# (arbiter/src/arbiter/learn.py, Verdict.from_stored). Copied onto the finding node as flat `verdict*` attrs.
+ARBITER_KNOWLEDGE_PATH = ".arbiter/knowledge.json"
+FINDING_VERDICTS = ("true_positive", "false_positive")
+_VERDICT_ATTR_KEYS = ("verdict", "verdict_reviewer", "verdict_at", "verdict_entry_point", "verdict_note")
 _REPORT_CACHE: dict[str, tuple[int, Any]] = {}
 
 
@@ -4185,6 +4192,36 @@ def load_merged_findings(root: Path, reports: list[Path], problems: list[str] | 
     return list(merged.values())
 
 
+def load_finding_verdicts(root: Path, problems: list[str] | None = None) -> dict[str, dict[str, str]]:
+    """REQ-063: finding id -> its adjudication from `.arbiter/knowledge.json`, as the flat attrs a finding node carries
+    (`verdict`, `verdict_reviewer`, `verdict_at`, `verdict_entry_point`, `verdict_note`; empty values left out). Reads
+    both ledger schemas the way Arbiter does: a schema 1 string has no attribution, so its reviewer is `unattributed`.
+    An entry whose verdict is neither true_positive nor false_positive is skipped; no file means no verdicts."""
+    path = root / ARBITER_KNOWLEDGE_PATH
+    if not path.is_file():
+        return {}
+    data = _read_json_file(path, problems, ARBITER_KNOWLEDGE_PATH)
+    adjudicated = data.get("adjudicated") if isinstance(data, dict) else None
+    if not isinstance(adjudicated, dict):
+        if problems is not None and isinstance(data, dict) and "adjudicated" in data:
+            problems.append(f"{ARBITER_KNOWLEDGE_PATH}: `adjudicated` is not an object")
+        return {}
+    verdicts: dict[str, dict[str, str]] = {}
+    for finding_id, raw in adjudicated.items():
+        if isinstance(raw, dict):
+            fields = {"verdict": raw.get("verdict"), "verdict_reviewer": raw.get("reviewer", "unattributed"), "verdict_at": raw.get("at"),
+                      "verdict_entry_point": raw.get("entry_point", "import"), "verdict_note": raw.get("note")}
+        elif isinstance(raw, str):
+            verdict, _, note = raw.partition(":")
+            fields = {"verdict": verdict, "verdict_reviewer": "unattributed", "verdict_at": "", "verdict_entry_point": "import", "verdict_note": note}
+        else:
+            continue
+        if str(fields["verdict"] or "") not in FINDING_VERDICTS:
+            continue
+        verdicts[str(finding_id)] = {key: _short(value, _FINDING_TEXT_LIMIT) for key, value in fields.items() if value}
+    return verdicts
+
+
 def _add_vendored_failures(graph: Graph, root: Path, index: _LayerIndex, stats: dict[str, Any]) -> list[tuple[str, str, str]]:
     """REQ-052: every vendored workspace's failure ledger, ids prefixed with the workspace directory (`arbiter/FAIL-042`),
     paths resolved relative to the workspace, the requirement through the workspace's own registry (aliases included).
@@ -4260,7 +4297,7 @@ def _add_finding_nodes(
 ) -> None:
     stats.update({
         "findings": 0, "flags": 0, "cites": 0, "recorded_as": 0, "introduced_by": 0, "uncommitted": 0,
-        "arbiter_rules": 0, "cwes": 0, "violates": 0, "classified_as": 0, "reports": [],
+        "arbiter_rules": 0, "cwes": 0, "violates": 0, "classified_as": 0, "reports": [], "adjudicated": 0,
     })
     cfg = graph_config(root)
     if cfg.get("findings_report") is None:
@@ -4280,6 +4317,9 @@ def _add_finding_nodes(
         if node.kind in _FINDING_SYMBOL_KINDS and node.file and node.start_line and node.end_line:
             by_file.setdefault(node.file, []).append(node)
     req_nodes = _requirement_lookup(graph)  # REQ-052: a req:ARB-048 tag reaches the vendored requirement
+    verdict_problems: list[str] = []
+    verdicts = load_finding_verdicts(root, verdict_problems)  # REQ-063: the reviewer's adjudication, when there is one
+    graph.notes.extend(f"assurance: {problem}" for problem in verdict_problems)
     finding_nodes: list[tuple[dict[str, Any], GraphNode]] = []
     for item in items:
         node_id = f"finding:{item['id']}"
@@ -4292,6 +4332,9 @@ def _add_finding_nodes(
         )
         finding_nodes.append((item, finding))
         stats["findings"] += 1
+        if item["id"] in verdicts:
+            finding.attrs.update(verdicts[item["id"]])
+            stats["adjudicated"] += 1
         covering = None
         if item["line"] is not None:
             spans = [n for n in by_file.get(item["path"], []) if n.start_line <= item["line"] <= n.end_line]
@@ -5428,6 +5471,7 @@ def why(graph_path: Path, query: str) -> dict[str, Any]:
             # REQ-054: what the rule found and how to fix it, in the rule author's words
             "description": attrs.get("description", ""), "remediation": attrs.get("remediation", ""),
             "remediation_source": attrs.get("remediation_source", ""),
+            **{key: attrs[key] for key in _VERDICT_ATTR_KEYS if attrs.get(key)},  # REQ-063: the reviewer's adjudication
         }]
         for e in outgoing.get(node["id"], []):  # REQ-054: the requirement(s) behind the rule it violates
             if e["type"] == "violates":
@@ -6767,6 +6811,7 @@ def findings(
             # REQ-054: the rule author's account of the defect and its fix, and the requirement(s) behind the rule
             "description": attrs.get("description", ""), "remediation": attrs.get("remediation", ""),
             "remediation_source": attrs.get("remediation_source", ""), "traced_to": list(attrs.get("traced_to") or []),
+            **{key: attrs[key] for key in _VERDICT_ATTR_KEYS if attrs.get(key)},  # REQ-063: the reviewer's adjudication
         })
     selected.sort(key=lambda f: (f["directory"], _finding_severity_rank(f["severity"]), f["file"], f["line"] or 0, f["name"]))
     directories: list[dict[str, Any]] = []
@@ -6876,7 +6921,21 @@ def describe_finding_text(item: dict[str, Any], indent: str = "      ", width: i
             wrapped = textwrap.wrap(text, width=max(40, width - len(indent) - 9)) or [text]
             lines.append(f"{indent}{label:<8} {wrapped[0]}")
             lines.extend(f"{indent}{'':<8} {rest}" for rest in wrapped[1:])
+    if item.get("verdict"):  # REQ-063
+        lines.append(f"{indent}{'verdict':<8} {describe_verdict(item)}")
     return lines
+
+
+def describe_verdict(item: dict[str, Any]) -> str:
+    """REQ-063: `false_positive by alice at 2026-...: <note>` from a finding's verdict attrs."""
+    text = str(item.get("verdict") or "")
+    if item.get("verdict_reviewer"):
+        text += f" by {item['verdict_reviewer']}"
+    if item.get("verdict_at"):
+        text += f" at {item['verdict_at']}"
+    if item.get("verdict_note"):
+        text += f": {item['verdict_note']}"
+    return text
 
 
 def render_findings_tree(result: dict[str, Any]) -> str:

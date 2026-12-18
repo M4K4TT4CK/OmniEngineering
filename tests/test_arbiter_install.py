@@ -705,7 +705,7 @@ class TestUpdateWarnsOnRuleDrift(VersionFileFixture):
 
     def test_run_update_calls_it(self) -> None:
         source = Path(ma.__file__).read_text(encoding="utf-8")
-        body = source.split("def run_update(", 1)[1].split("\ndef ", 1)[0]
+        body = source.split("def _run_update(", 1)[1].split("\ndef ", 1)[0]  # REQ-062: run_update resolves --source, _run_update merges
         self.assertIn("warn_arbiter_rule_drift(target_root)", body)
 
 

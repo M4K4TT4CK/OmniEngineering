@@ -540,7 +540,14 @@ they are regenerated from `make_ai.py` by `omni sync`.
 
 `--source` must point to a git checkout of OmniEngineering (not a plain
 folder copy) since reconstructing the merge base requires its commit
-history. Pass `--include-legal` or `--include-presentation` to also merge
+history. It may also be a git URL (`https://`, `ssh://`, `git://`, `file://`
+or `user@host:path`): the repository is cloned in full to a temporary
+directory, used, and removed afterwards, and the URL is what
+`.ai/omni-version.json` records. The list of files to merge comes from the
+source itself (its `make_ai.py` answers a hidden `_manifest` command), so a
+file the template added since your copy was written is picked up on the first
+update; a source too old to answer falls back to your copy's own list, with a
+note. Pass `--include-legal` or `--include-presentation` to also merge
 those optional bundles.
 
 **Already adopted OmniEngineering before `omni update` existed?** There's no
@@ -714,7 +721,7 @@ map.
 | `omni map` | Write `.ai/project-map.md` (`--max-depth`, `--max-entries`, `--include-ai`). |
 | `omni context [profile] [--extra FILE] [--json]` | Print the file set of a context profile: `minimum`, `implementation`, `review`, `deep_policy`. |
 | `omni adopt --target DIR` | Copy the workspace into another project (see [Add The Workspace To A Project](#add-the-workspace-to-a-project)). |
-| `omni update --source DIR` | 3-way-merge template changes (`--dry-run`, `--bootstrap`). |
+| `omni update --source DIR\|URL` | 3-way-merge template changes (`--dry-run`, `--bootstrap`). |
 | `omni requirement add / draft / show / list / search / update / complete / archive / renumber` | The requirements registry ([Low-Friction Editing](#low-friction-editing)). |
 | `omni failure add / update / show / list / search / check` | The failure ledger ([Failure Ledger](#failure-ledger)). |
 | `omni test detect / add / remove / list / check / run` | The test-suite registry ([Using it in your own project](#using-it-in-your-own-project)). |

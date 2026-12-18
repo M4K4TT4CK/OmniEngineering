@@ -13,6 +13,9 @@
 - Computing, mathematical, or engineering foundations checklist considered for
   relevant technical assumptions.
 - Tests or validation run, or skipped with reason.
+- `./omni gate` passes (it includes the Arbiter gate when the workspace adopted
+  Arbiter), or the reason it does not is stated, or the failing rule is waived
+  with `./omni waive <rule-id> --reason "..."`.
 - New test frameworks, test directories or check scripts are registered as test
   suites (`omni test detect`); `omni test check` passes.
 - Every defect, failed check or regression fixed in this task is in the failure
