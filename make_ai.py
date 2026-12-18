@@ -597,7 +597,7 @@ OMNI_VERSION_FILE = ".ai/omni-version.json"
 # place. `omni arbiter update --ref <commit>` moves it (and the adopter's
 # recorded source); edit nothing else.
 ARBITER_REPO_URL = "https://github.com/paukennick/arbiter"
-ARBITER_PINNED_COMMIT = "5dd81e3d555c952c9cf00a2148b815d5aa7ad12f"
+ARBITER_PINNED_COMMIT = "37d88510673b182a9113db16cd22be00f791cfcb"
 ARBITER_DEFAULT_SOURCE = f"git+{ARBITER_REPO_URL}@{ARBITER_PINNED_COMMIT}"
 # mcp: `omni doctor` starts `arbiter mcp`. ast: the parser most of Arbiter's
 # language rule packs need; without it they report "tree-sitter not installed"

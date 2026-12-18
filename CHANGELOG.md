@@ -11,7 +11,8 @@
     run followed by a normal install.
   - Installs use `arbiter-eval[mcp,ast]`: without `ast` most of Arbiter's rule packs skip. `omni doctor`
     warns when `arbiter probes` reports probes skipped for a missing `tree_sitter_language_pack`.
-  - The pin moves from bce5e47 to 5dd81e3 (Arbiter PR #34): with the `ast` extra, bce5e47 pulls
+  - The pin moves from bce5e47 to 37d8851, Arbiter main with PR #34 merged (same tree as its tested
+    head 5dd81e3), set with `omni arbiter update --ref`: with the `ast` extra, bce5e47 pulls
     `tree-sitter-language-pack` 2.2.0, which removed `download()`.
   - Docs: `docs/arbiter-integration.md` gains "Where Arbiter comes from" (Arbiter's repository is the
     source of truth; Omni holds the integration and a pin), the CI jobs that run against a pin move

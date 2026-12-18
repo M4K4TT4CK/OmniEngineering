@@ -463,7 +463,7 @@ The pieces are still available one at a time:
 ### The 2026-12-17 move to bce5e47 (round 7), and from vendored to pinned
 
 Arbiter main `bce5e474a378d27579ba92251e9baf5c910c332f` was the first commit
-pinned (REQ-065, REQ-066). The pin moved to `5dd81e3` (Arbiter PR #34) with
+pinned (REQ-065, REQ-066). The pin moved to `37d8851` (Arbiter main with PR #34 merged) with
 REQ-067: installed with the `ast` extra, bce5e47 pulls
 `tree-sitter-language-pack` 2.2.0, which removed `download()`, and #34 caps it
 below 1.27. The vendored `arbiter/` copy was removed in the same change
