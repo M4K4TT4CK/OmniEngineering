@@ -1,4 +1,47 @@
 # Changelog
+## 2026-12-17
+### Changed
+- `REQ-067` | Integration | One Arbiter pin; `omni arbiter update --ref` moves it; installs include the parser.
+  - `ARBITER_PINNED_COMMIT` in `make_ai.py` is the only pin. `omni arbiter install`, `sync` and `update`
+    default to it, and every CI job reads it from `make_ai.py` (the commit in `ci.yml` is gone).
+  - `omni arbiter update --ref <commit>` reinstalls at the commit, records it, and in the template itself
+    rewrites the pin; a branch or tag is frozen to the commit pip installed.
+  - pip keeps an installed `arbiter-eval` of the same version even when its commit differs (pip 26.3:
+    `--upgrade` from bce5e47 to 5dd81e3 left bce5e47), so a commit move is a `--force-reinstall --no-deps`
+    run followed by a normal install.
+  - Installs use `arbiter-eval[mcp,ast]`: without `ast` most of Arbiter's rule packs skip. `omni doctor`
+    warns when `arbiter probes` reports probes skipped for a missing `tree_sitter_language_pack`.
+  - The pin moves from bce5e47 to 37d8851, Arbiter main with PR #34 merged (same tree as its tested
+    head 5dd81e3), set with `omni arbiter update --ref`: with the `ast` extra, bce5e47 pulls
+    `tree-sitter-language-pack` 2.2.0, which removed `download()`.
+  - Docs: `docs/arbiter-integration.md` gains "Where Arbiter comes from" (Arbiter's repository is the
+    source of truth; Omni holds the integration and a pin), the CI jobs that run against a pin move
+    (section 8), and the move procedure and command table (section 9).
+    `README.md`, `CONTRIBUTING.md`, `design/cli-design.md` and `.ai/context-brief.md` say the same;
+    `.ai/project-map.md` is regenerated without the vendored tree.
+  - CI's macOS cells run on `macos-15-intel`: every Apple Silicon label sat in GitHub's queue until
+    cancelled on 2026-12-18 (three runs), while the Intel label got a machine in seconds.
+- `REQ-066` | Integration | Arbiter is a pinned package, not a vendored copy.
+  - `arbiter/` is removed. CI installs `arbiter-eval[mcp]` from `ARBITER_SOURCE` in
+    `.github/workflows/ci.yml`, pinned to Arbiter main `bce5e474a378d27579ba92251e9baf5c910c332f`
+    (round 7). Arbiter is edited only in its own repository; a newer Arbiter is a bump of that commit.
+  - The `vendored-arbiter` CI job is gone (Arbiter's own `pr-check` runs its suite); the test matrix
+    installs the pinned Arbiter on Python 3.11+ and skips doctor and gate on 3.10 with a note; the
+    adopt loop installs the pinned commit and adopts with it.
+  - The `arbiter/**` suppressions in `arbiter.yaml` and the data-governance rule are removed.
+  - `NOTICE`, `LICENSES/README.md`, `README.md`, `CONTRIBUTING.md` and `docs/arbiter-integration.md`
+    describe Arbiter as a separate Apache-2.0 package this repository installs but does not contain.
+    Subtree mode stays supported for adopters.
+- `REQ-065` | Integration | The gate keeps its strictness under the newer Arbiter (main bce5e47).
+  - Newer Arbiter drops `suppress` from an `arbiter.yaml` it only finds in the scanned folder
+    (ARB-148). The `completion.arbiter_gate` command (rulepack and `make_ai.py`'s template, kept
+    identical) and the scan `omni arbiter baseline` cuts now pass `--config arbiter.yaml`.
+  - Its default gate now blocks only on verified-tier findings, one rule today. `arbiter.yaml` and
+    the starter config `omni arbiter install` writes set `gate.tier_mode: legacy`, so every active
+    finding still counts against `fail_on`. Without it, Omni main's adopt-loop test fails against
+    the current Arbiter: the planted `verify=False` no longer blocks.
+  - `docs/arbiter-integration.md` section 9 records both settings.
+
 ## 2026-11-12
 ### Added
 - `REQ-061` | Component map | A component map, and a components layer in the graph and viewer.

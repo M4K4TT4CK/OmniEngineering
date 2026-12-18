@@ -56,9 +56,13 @@ expectations.
 The correct protection against repackaging confusion is trademark and identity
 policy, not blocking people from using, forking, or modifying the workspace.
 
-## arbiter/ (vendored on `main` since 2026-10-09)
+## Arbiter (a separate package, not in this repository)
 
-Not Apache-2.0. The vendored Arbiter under `arbiter/` is licensed under
-`arbiter/LICENSE` (all rights reserved, Nicholas J Pauken). Nothing in this
-directory or in `LICENSE` at the root applies to it.
+Also Apache-2.0, but a separate work with its own copyright holder
+(Nicholas J Pauken) and its own `LICENSE`, `NOTICE` and `NOTICE.md`
+(third-party analyzers, which keep their own licences) in
+https://github.com/paukennick/arbiter. It was vendored here under `arbiter/`
+from 2026-10-09 to 2026-12-17 and is now installed as a package (REQ-066).
+Arbiter moved to Apache-2.0 on 2026-10-21; before that it was all rights
+reserved. A project that vendors Arbiter itself must keep its `NOTICE`.
 

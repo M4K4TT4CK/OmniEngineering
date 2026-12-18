@@ -3937,6 +3937,7 @@ _FINDING_ATTR_KEYS = (
     "rule_id", "probe", "dimension", "severity", "status", "tags", "cwe", "controls", "line", "directory_path", "report", "sources",
     "description", "remediation", "remediation_source",  # REQ-054: the rule author's account of the defect and its fix
     "requirements",  # REQ-054: requirement ids the report itself declares for the finding or its rule (read as EXTRACTED)
+    "tier",  # REQ-065: Arbiter's precision tier (verified, advisory, inferred); "" from a report older than tiers
 )
 _FINDING_TEXT_LIMIT = 600  # the failure ledger's fix_summary limit
 _REPORT_CACHE: dict[str, tuple[int, Any]] = {}
@@ -4137,6 +4138,7 @@ def load_findings(root: Path, report: Path, problems: list[str] | None = None) -
         items.append({
             "id": str(raw["id"]), "rule_id": str(raw.get("rule_id") or ""), "probe": str(raw.get("probe") or ""),
             "dimension": str(raw.get("dimension") or "other"), "severity": str(raw.get("severity") or "info"),
+            "tier": str(raw.get("tier") or ""),
             "status": str(raw.get("status") or "new"), "tags": tags, "cwe": normalise_cwe(raw.get("cwe") or []), "controls": controls,
             "title": _short(raw.get("title"), 300), "path": path, "line": line, "directory_path": parent, "report": rel, "sources": [rel],
             "description": _short(raw.get("description"), _FINDING_TEXT_LIMIT),

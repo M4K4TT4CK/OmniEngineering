@@ -5,7 +5,10 @@ on:
   push:
     branches:
       - main
-      - arbiter   # the branch that vendors Arbiter; its subtree job must run on every push there
+
+# Arbiter is a separate package, pinned to one commit of its own repository (REQ-066). The pin
+# lives in make_ai.py (ARBITER_DEFAULT_SOURCE, REQ-067), the same one `omni arbiter install`
+# and `sync` take; each job reads it from there. `omni arbiter update --ref <commit>` moves it.
 
 jobs:
   test:
@@ -16,7 +19,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # macos-15-intel, not macos-latest: on 2026-12-18 every Apple Silicon label (macos-latest,
+        # -14, -15, -26) sat in GitHub's queue until cancelled ("not acquired by Runner of type
+        # hosted ... capacity constraints ... macOS arm64"), three runs in a row, while
+        # macos-15-intel got a machine in seconds. GitHub retires its Intel macOS images in 2027;
+        # move back to an arm64 label when its queue clears.
+        os: [ubuntu-latest, macos-15-intel, windows-latest]
         python-version: ["3.10", "3.12"]
     runs-on: ${{ matrix.os }}
     steps:
@@ -30,27 +38,28 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      # A vendored Arbiter (under arbiter/ on main since 2026-10-09) registers `arbiter mcp` in .mcp.json and a command rule
-      # that runs `arbiter gate`; doctor starts that server for real and the gate runs that command, so
-      # the package has to be installed wherever the subtree is present. Arbiter's interpreter floor is
-      # read from its own pyproject (`requires-python`, >=3.11 today), so this stays right when the
-      # subtree lowers it to 3.10; 3.11 is assumed when the file or the key is missing. On an older
-      # interpreter the subtree cannot be installed: the unit tests still run there, and the doctor and
-      # gate steps (which would fail only on the missing `arbiter` executable) are skipped with a note
-      # instead; both still run on every 3.12 cell. No-op on branches without the subtree.
-      - name: Is a vendored Arbiter present, and can this Python run it?
-        id: vendored
+      # `arbiter mcp` (in .mcp.json) and the `arbiter gate` command rule need the package installed:
+      # doctor starts that server for real and the gate runs that command. Arbiter requires Python
+      # 3.11+, so on 3.10 the unit tests still run and doctor and gate are skipped with a note; both
+      # run on every 3.12 cell.
+      - name: Can this Python run Arbiter?
+        id: arbiter
         shell: bash
         run: |
-          if [ -f arbiter/pyproject.toml ]; then present=true; else present=false; fi
-          supported=$(python -c 'import re, sys, pathlib; p = pathlib.Path("arbiter/pyproject.toml"); m = re.search(r"^requires-python\s*=\s*\"?[^\d]*(\d+)\.(\d+)", p.read_text(encoding="utf-8"), re.M) if p.is_file() else None; floor = (int(m.group(1)), int(m.group(2))) if m else (3, 11); print("true" if sys.version_info[:2] >= floor else "false")')
-          echo "present=$present" >> "$GITHUB_OUTPUT"
+          supported=$(python -c 'import sys; print("true" if sys.version_info[:2] >= (3, 11) else "false")')
           echo "supported=$supported" >> "$GITHUB_OUTPUT"
-          echo "vendored arbiter present=$present, interpreter supported=$supported"
+          echo "arbiter supported on this interpreter: $supported"
 
-      - name: Install the vendored Arbiter
-        if: steps.vendored.outputs.present == 'true' && steps.vendored.outputs.supported == 'true'
-        run: python -m pip install -e "./arbiter[mcp]"
+      - name: Read the Arbiter pin from make_ai.py
+        shell: bash
+        run: |
+          python -c 'import make_ai as m; print(f"ARBITER_SOURCE={m.ARBITER_DEFAULT_SOURCE}"); print(f"ARBITER_SPEC=arbiter-eval[{m.ARBITER_PIP_EXTRAS}] @ {m.ARBITER_DEFAULT_SOURCE}")' >> "$GITHUB_ENV"
+          cat "$GITHUB_ENV"
+
+      - name: Install the pinned Arbiter
+        if: steps.arbiter.outputs.supported == 'true'
+        shell: bash
+        run: python -m pip install "${ARBITER_SPEC}"
 
       # `python <script>` (not `./omni` or `python3`) so this step is identical on Linux, macOS and Windows:
       # it doesn't depend on the executable bit or on which of python/python3 is on PATH.
@@ -61,30 +70,30 @@ jobs:
         run: python -m unittest discover -s tests -v
 
       - name: Run omni doctor
-        if: steps.vendored.outputs.present != 'true' || steps.vendored.outputs.supported == 'true'
+        if: steps.arbiter.outputs.supported == 'true'
         run: python omni doctor
 
       - name: Run omni gate
-        if: steps.vendored.outputs.present != 'true' || steps.vendored.outputs.supported == 'true'
+        if: steps.arbiter.outputs.supported == 'true'
         run: python omni gate
 
       # The completion.arbiter_gate rule writes arbiter-out/omni-gate/report.sarif (its --format names sarif);
       # uploading it puts Arbiter's findings in the repository's code-scanning alerts beside everything else.
       # The gate's exit code above stays the verdict: this step runs even after a failed gate (that is when
-      # the SARIF matters most), never fails the job itself, and only exists when a vendored Arbiter
+      # the SARIF matters most), never fails the job itself, and only exists when Arbiter
       # actually produced the file.
       - name: Upload the gate's SARIF to code scanning
-        if: always() && steps.vendored.outputs.present == 'true' && steps.vendored.outputs.supported == 'true' && hashFiles('arbiter-out/omni-gate/report.sarif') != ''
+        if: always() && steps.arbiter.outputs.supported == 'true' && hashFiles('arbiter-out/omni-gate/report.sarif') != ''
         uses: github/codeql-action/upload-sarif@9f759ee644a3e7c15c1390abf49868036c00067b # v3
         with:
           sarif_file: arbiter-out/omni-gate/report.sarif
         continue-on-error: true
 
       - name: Doctor and gate skipped on this interpreter
-        if: steps.vendored.outputs.present == 'true' && steps.vendored.outputs.supported != 'true'
+        if: steps.arbiter.outputs.supported != 'true'
         shell: bash
         run: |
-          echo "The vendored Arbiter requires Python 3.11+; doctor's live 'arbiter mcp' check and the gate's"
+          echo "Arbiter requires Python 3.11+; doctor's live 'arbiter mcp' check and the gate's"
           echo "'arbiter gate' command rule cannot run on Python ${{ matrix.python-version }}. Both run on the 3.12 cells."
 
   graph-extra:
@@ -113,54 +122,15 @@ jobs:
       - name: Render the offline viewer
         run: python omni graph view --all --mode 2d
 
-  # A vendored Arbiter (a subtree under arbiter/, on main since 2026-10-09) must not rot
-  # silently: the main job never looks inside arbiter/tests. This job exists only when the subtree
-  # does; on branches without it (main) it is skipped, not failed.
-  vendored-arbiter:
-    name: Vendored Arbiter subtree tests (ubuntu-latest, Python 3.12)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          fetch-depth: 0
-
-      - name: Is Arbiter vendored here?
-        id: vendored
-        run: |
-          if [ -f arbiter/pyproject.toml ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; fi
-
-      - name: Set up Python
-        if: steps.vendored.outputs.present == 'true'
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with:
-          python-version: "3.12"
-
-      - name: Install the vendored Arbiter with its test and MCP extras
-        if: steps.vendored.outputs.present == 'true'
-        run: python -m pip install -e "./arbiter[dev,mcp]"
-
-      - name: Run Arbiter's suite, claim-integrity and mutation checks
-        if: steps.vendored.outputs.present == 'true'
-        working-directory: arbiter
-        env:
-          PYTHONIOENCODING: utf-8
-        run: |
-          python -m pytest -q -rs
-          python tools/integrity.py
-          python tools/mutate_tests.py
-
-      - name: The vendored workspace runs the same tooling as this checkout
-        if: steps.vendored.outputs.present == 'true'
-        run: python omni doctor
+  # Arbiter's own suite, claim-integrity and mutation checks run in Arbiter's repository
+  # (its pr-check workflow), against the same commits this file pins.
 
   # The adopt loop proven end to end, not by unit tests of its parts: a fresh directory adopts the
   # workspace with Arbiter wired in, becomes a git repository, gets a real defect planted, `omni gate`
   # has to fail on completion.arbiter_gate alone (the required completion.tests rule, REQ-047, runs
   # `omni test run --impacted` and passes: the adopted registry has no suites), the defect is fixed,
   # and the same gate has to pass.
-  # tests/test_adopt_loop.py mirrors this script. Like vendored-arbiter, this exists only when the
-  # subtree does; on branches without it (main) it is skipped, not failed.
+  # tests/test_adopt_loop.py mirrors this script.
   adopt-loop:
     name: "Adopt loop: adopt with Arbiter, plant a defect, gate fails, fix, gate passes (ubuntu-latest, Python 3.12)"
     runs-on: ubuntu-latest
@@ -170,23 +140,21 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Is Arbiter vendored here?
-        id: vendored
-        run: |
-          if [ -f arbiter/pyproject.toml ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; fi
-
       - name: Set up Python
-        if: steps.vendored.outputs.present == 'true'
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
 
-      - name: Install the vendored Arbiter with its MCP extra
-        if: steps.vendored.outputs.present == 'true'
-        run: python -m pip install -e "./arbiter[mcp]"
+      - name: Read the Arbiter pin from make_ai.py
+        shell: bash
+        run: |
+          python -c 'import make_ai as m; print(f"ARBITER_SOURCE={m.ARBITER_DEFAULT_SOURCE}"); print(f"ARBITER_SPEC=arbiter-eval[{m.ARBITER_PIP_EXTRAS}] @ {m.ARBITER_DEFAULT_SOURCE}")' >> "$GITHUB_ENV"
+          cat "$GITHUB_ENV"
+
+      - name: Install the pinned Arbiter with its MCP and parser extras
+        run: python -m pip install "${ARBITER_SPEC}"
 
       - name: Adopt, plant verify=False, gate fails, fix it, gate passes
-        if: steps.vendored.outputs.present == 'true'
         shell: bash
         env:
           PYTHONIOENCODING: utf-8
@@ -196,7 +164,7 @@ jobs:
           # --tools all and --include-legal because every `omni gate` runs doctor first, and doctor requires
           # the assistant pointer files the context manifest names plus LICENSE, NOTICE and TRADEMARKS.md;
           # README.md is the adopter's own. The adopt also cuts the Arbiter baseline (a full offline scan).
-          python omni adopt --target "$TMP" --tools all --include-cli --include-legal --with-arbiter ./arbiter --skip-pip
+          python omni adopt --target "$TMP" --tools all --include-cli --include-legal --with-arbiter "$ARBITER_SOURCE" --skip-pip
           cd "$TMP"
           echo "# Adopt loop" > README.md
           echo "# Changelog" > CHANGELOG.md

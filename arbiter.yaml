@@ -8,16 +8,12 @@ gate:
     severity: critical
     new: high
   gate_on_inferred: false
+  # Arbiter's default `tiered` gate reads only verified-tier findings (one rule
+  # today), so a new high-severity finding would be shown but not block. Keep
+  # the severity gate over every active finding, as before tiers (REQ-065).
+  tier_mode: legacy
 
 suppress:
-  # arbiter/ is a vendored workspace with its own arbiter.yaml, its own gate
-  # and a fixture corpus of planted defects. This repository's scan keeps
-  # those findings visible and attributed, but they are the subtree's to act
-  # on, not the workspace's.
-  - rule: "*"
-    path: "arbiter/**"
-    reason: "vendored Arbiter subtree; gated by its own arbiter.yaml (cd arbiter && arbiter gate .)"
-    expires: 2099-01-01
   # The adopt-loop CI job and its test plant a request call with TLS
   # verification switched off into a throwaway repository on purpose, to
   # prove that `omni gate` fails on it and passes once it is fixed. The text

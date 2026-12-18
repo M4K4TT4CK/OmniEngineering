@@ -29,20 +29,54 @@ through.
    product repository). `omni adopt --with-arbiter [SOURCE]` installs Arbiter
    while adopting, and `omni arbiter install --source SOURCE` adds it to a
    repository adopted earlier. The source is a local checkout (editable
-   install) or the GitHub URL. Arbiter is proprietary and not on PyPI.
-2. **Vendored as a subtree** (this repository's `main`, since 2026-10-09). The whole
-   Arbiter checkout sits under `arbiter/` with its own `.ai/` workspace. The
-   root workspace recognises it as a vendored workspace: the requirement-id
-   gate accepts ids from its registry, doctor checks its CLI copies are level
-   with the root's, and CI runs its own suite, claim-integrity and mutation
-   checks. The root still gates the whole tree with its own `arbiter.yaml`,
-   which suppresses findings inside `arbiter/` because the subtree gates
-   itself.
+   install) or the GitHub URL. Arbiter is a separate Apache-2.0 work and not on PyPI.
+2. **Vendored as a subtree** (supported for adopters who want a copy in
+   their tree; this repository stopped vendoring on 2026-12-17, REQ-066). The
+   whole Arbiter checkout sits under `arbiter/` with its own `.ai/` workspace.
+   The root workspace recognises it as a vendored workspace: the requirement-id
+   gate accepts ids from its registry, and doctor checks its CLI copies are level
+   with the root's. Suppress `arbiter/**` in the root `arbiter.yaml` (passed with
+   `--config`), because the subtree gates itself.
+
+   This repository does not vendor Arbiter; it installs it the first way.
+   See "Where Arbiter comes from" below.
 3. **Arbiter governing itself.** The Arbiter repository carries the
    OmniEngineering workspace at its root and wires its own gate into
    `omni gate`, so every Arbiter change is both governed and self-scanned.
    Its requirements use the `ARB-###` prefix so they never collide with this
    repository's `REQ-###` when the two registries sit in one tree.
+
+### Where Arbiter comes from
+
+**The Arbiter repository is the source of truth.**
+https://github.com/paukennick/arbiter holds all of Arbiter's code, tests,
+requirements (`ARB-###`) and failure ledger. Arbiter is changed, reviewed and
+merged there, under its own CI. This repository holds no Arbiter code.
+
+**Omni holds two things: the integration and a pin.**
+
+- *The integration* is Omni's own code: `omni arbiter install`, `update`,
+  `sync` and `baseline`, the `completion.arbiter_gate` rule, the `arbiter` MCP
+  server entry, the starter `arbiter.yaml`, the doctor checks, and the graph's
+  findings layer. Changes to these are Omni changes, made here.
+- *The pin* is one line in `make_ai.py`: `ARBITER_PINNED_COMMIT`, the Arbiter
+  commit this workspace installs. `ARBITER_DEFAULT_SOURCE` is the repository at
+  that commit. `omni arbiter install`, `sync` and `update` install it by
+  default, and every CI job reads it from the same constant, so a plain
+  install gets exactly the Arbiter CI tested (REQ-067). It works like a
+  version line in a requirements file: it names Arbiter, it does not copy it.
+
+**Why a pin.** A plain install never takes Arbiter's latest `main`: that is
+how an unbounded dependency in Arbiter (FAIL-162 there) would otherwise reach
+every adopter the day it was released. The pin moves in a pull request, whose
+CI runs against the new commit (section 8). The steps are in section 9,
+"Moving to a newer Arbiter".
+
+**Adopters** get the same pin: `omni adopt --with-arbiter` and `omni arbiter
+install` install the commit this workspace's `make_ai.py` names, record it in
+their `.ai/omni-version.json`, and `omni arbiter update --ref` moves their
+record. `omni update` brings a newer template, and with it a newer default
+pin, through the same 3-way merge as every other template file.
 
 ## 3. What the wiring writes
 
@@ -52,8 +86,8 @@ skipped when present and never overwritten:
 | File | What it holds | Why |
 |---|---|---|
 | `.mcp.json` | an `arbiter` server entry (`arbiter mcp`) beside `omni` | assistants get `arbiter_scan`, `arbiter_gate`, `arbiter_review_queue` as tools; `omni doctor` starts the server for real (once a day, see section 4) |
-| `.ai/rules/completion-workflow.json` | the required rule `completion.arbiter_gate`, type `command`, run text `arbiter gate . --changed {base} --profile offline --baseline .arbiter/baseline.json --out arbiter-out/omni-gate --format json,sarif,pr-comment` | `omni gate` runs Arbiter on the change set and fails when Arbiter fails |
-| `arbiter.yaml` | a starter policy: profile offline, fail on critical, fail on new high | the gate has a policy on day one |
+| `.ai/rules/completion-workflow.json` | the required rule `completion.arbiter_gate`, type `command`, run text `arbiter gate . --changed {base} --profile offline --config arbiter.yaml --baseline .arbiter/baseline.json --out arbiter-out/omni-gate --format json,sarif,pr-comment` | `omni gate` runs Arbiter on the change set and fails when Arbiter fails |
+| `arbiter.yaml` | a starter policy: profile offline, fail on critical, fail on new high, `gate.tier_mode: legacy` | the gate has a policy on day one |
 | `.gitignore` | `arbiter-out/` and `.arbiter/cache.json` | reports and the cache are never scanned as source (FAIL-012) and never committed |
 | `.arbiter/baseline.json` | the ids of every finding present at install, from a full offline scan, plus the commit and the hash of `arbiter.yaml` | "new" means new since adoption, so a legacy repository can adopt without failing on its existing debt. Commit it. |
 
@@ -82,7 +116,7 @@ omni gate  (pre-commit hook, Claude Stop hook, CI)
    ├─ impact: 2 requirement(s), 1 failure(s), 1 suite(s) ...        ← graph impact of the change set
    ├─ completion.tests ──► omni test run --impacted                 ← the registered suites the change reaches
    │     ran     completion.tests 41.2s PASS   /   memo    completion.tests passed (memo)
-   └─ completion.arbiter_gate ──► arbiter gate . --changed <base> --baseline .arbiter/baseline.json
+   └─ completion.arbiter_gate ──► arbiter gate . --changed <base> --config arbiter.yaml --baseline .arbiter/baseline.json
                                     ├─ probes + analyzers on the changed files
                                     ├─ governance probe: reads .ai/failures/failure-ledger.json
                                     │     open FAIL whose affected file changed without its regression test → finding
@@ -332,17 +366,62 @@ visible in the Security tab without failing the check.
 
 | Job | Proves |
 |---|---|
-| Tests, doctor & gate (3 OS × Python 3.10/3.12) | the workspace tooling on every platform; with a vendored Arbiter present and an interpreter that meets `requires-python` from `arbiter/pyproject.toml`, Arbiter is installed, doctor starts both MCP servers for real and the gate runs `arbiter gate`; the SARIF is uploaded |
-| Vendored Arbiter subtree tests | the subtree's own pytest suite, claim-integrity and mutation checks, so the copy cannot rot |
-| Adopt loop | `omni adopt --with-arbiter` into a temp directory, commit, plant `verify=False`, `omni gate` fails naming `completion.arbiter_gate` alone while the required `completion.tests` runs and passes with no suite registered, fix it, `omni gate` passes with the tests rule run again: the seam works end to end, not just each half |
+| Tests, doctor & gate (Linux, macOS Intel, Windows × Python 3.10/3.12) | the workspace tooling on every platform; on Python 3.11+ the Arbiter commit pinned in `make_ai.py` is installed with its `mcp` and `ast` extras, doctor starts both MCP servers for real and the gate runs `arbiter gate`; the SARIF is uploaded. On 3.10, which Arbiter does not support, doctor and gate are skipped with a note |
+| Adopt loop | `omni adopt --with-arbiter "$ARBITER_SOURCE"` into a temp directory, commit, plant `verify=False`, `omni gate` fails naming `completion.arbiter_gate` alone while the required `completion.tests` runs and passes with no suite registered, fix it, `omni gate` passes with the tests rule run again: the seam works end to end, not just each half |
 | Optional graph extra | the five-layer graph builds and the viewer renders |
 | Graph viewer in headless Chromium | the rendered viewer is driven in a real browser: Findings tab, search, detail panel, the trace to a requirement and to a failure, the severity colour mode, no console errors |
 
-Arbiter's own `pr-check` runs its suite, integrity and mutation tools, the
-analyzers, `omni doctor`, `omni gate` and a self-scan with `--github` and
+Arbiter's own suite, integrity and mutation tools run in Arbiter's repository,
+not here: its `pr-check` runs them with the analyzers, `omni doctor`, `omni gate` and a self-scan with `--github` and
 `--no-cache`.
 
+A pull request that moves the Arbiter pin runs every job above with the new
+commit installed: the unit tests on all six platform cells, doctor
+(including the parser check) and the real `arbiter gate` on the 3.12 cells,
+the adopt loop, the graph extra and the viewer. Each job prints the pin it
+read (`ARBITER_SPEC=...`), so the log shows which Arbiter was tested. Arbiter's
+own suite, integrity and mutation checks are not repeated here: the pinned
+commit should be one Arbiter's own `pr-check` passed on.
+
 ## 9. Keeping the two level
+
+### Moving to a newer Arbiter
+
+1. Land the change in the Arbiter repository, under its own pull request and
+   CI. Note the commit on Arbiter's `main` that contains it.
+2. In this repository, on a branch:
+   `./omni arbiter update --ref <commit>`. It reinstalls Arbiter at that
+   commit, refreshes the gate rule, re-records the version, and rewrites
+   `ARBITER_PINNED_COMMIT` in `make_ai.py`. A branch or tag name is frozen to
+   the commit pip installed; `--dry-run` prints every step first.
+3. Run `./omni gate`, then `./omni arbiter baseline --refresh` if the newer
+   Arbiter reports findings the baseline should accept as known.
+4. Commit the one-line pin change (with a requirement and a `CHANGELOG.md`
+   entry, as for any change), push, and open a pull request.
+5. Check the CI result on the pull request (section 8) before merging.
+
+pip keeps an installed `arbiter-eval` whose version matches even when its
+commit differs, so `--upgrade` alone would leave the old commit in place. When
+the wanted commit is not the installed one, install, update and sync run a
+`--force-reinstall --no-deps` pass, then a normal install that applies any
+changed dependency bounds (REQ-067).
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `./omni arbiter install [--source SRC]` | installs `arbiter-eval[mcp,ast]` (default: the pinned commit) and writes the wiring in section 3; `--skip-pip` writes the wiring only |
+| `./omni adopt --with-arbiter [SRC]` | the same, while adopting a project |
+| `./omni arbiter update --ref <commit>` | moves to another Arbiter commit and moves the pin (above) |
+| `./omni arbiter update [--source SRC]` | reinstalls from the recorded source, refreshes the gate rule, re-records the version |
+| `./omni arbiter sync` | reinstall, record, baseline and doctor in one sequence (below) |
+| `./omni arbiter baseline [--refresh]` | cuts or re-cuts `.arbiter/baseline.json` from a full offline scan |
+| `./omni doctor` | warns when the installed Arbiter differs from the recorded one, or lacks its parser (`ast` extra: without it the language rule packs skip and the gate reads little beyond secrets and supply chain) |
+
+Every install command installs into the interpreter running `omni`. Run it
+with the Python whose `arbiter` is on PATH.
+
+### Levelling in one go
 
 One command does it: `./omni arbiter sync` (REQ-049). It runs the steps that
 used to be done by hand, in order, printing each before it runs, and stops at
@@ -351,14 +430,14 @@ prints the commands only.
 
 | Step | Subtree mode (`arbiter/pyproject.toml` present) | Pip mode |
 |---|---|---|
-| 1 | `git subtree pull --prefix=arbiter <source> <branch> -m "Pull Arbiter <branch> into arbiter/"` (`--squash` added when the history was pulled that way) | `python -m pip install --upgrade` from the recorded source |
-| 2 | `python -m pip install -e ./arbiter[mcp]` | |
+| 1 | `git subtree pull --prefix=arbiter <source> <branch> -m "Pull Arbiter <branch> into arbiter/"` (`--squash` added when the history was pulled that way) | `python -m pip install --upgrade` from the recorded source; when that pins a commit the installed copy was not built from, a `--force-reinstall --no-deps` run then a normal install instead (pip would otherwise keep the old commit) |
+| 2 | `python -m pip install -e ./arbiter[mcp,ast]` | |
 | 3 | re-record the installed version and the source under `arbiter` in `.ai/omni-version.json` | the same |
 | 4 | `omni arbiter baseline` (`--refresh` when a baseline exists) unless `--skip-baseline` | the same |
 | 5 | `omni doctor` | the same |
 
 `--source` is the git URL (subtree) or pip source; it defaults to the source
-recorded at install, else `https://github.com/paukennick/arbiter`. A recorded
+recorded at install, else the pinned default `git+https://github.com/paukennick/arbiter@<ARBITER_PINNED_COMMIT>`. A recorded
 local path inside the repository (what `adopt --with-arbiter ./arbiter`
 records) is the subtree itself, so the pull falls back to the upstream URL.
 `--branch` defaults to `main`. A subtree conflict stops the sequence: resolve
@@ -373,11 +452,46 @@ The pieces are still available one at a time:
 |---|---|---|
 | The workspace template moved | `./omni update --source ../OmniEngineering` | 3-way merge of the template-managed files; warns when the installed `completion.arbiter_gate` rule drifted from the template |
 | Arbiter moved | `./omni arbiter sync [--source SRC] [--branch B]` | the five steps above |
+| Move to another Arbiter commit | `./omni arbiter update --ref <commit>` | reinstalls at the commit (a branch or tag is frozen to the commit pip installed), records it in `.ai/omni-version.json`, and in the template itself rewrites `ARBITER_PINNED_COMMIT` in `make_ai.py`, so CI and new installs follow; an adopter's copy of `make_ai.py` is left to `omni update` (REQ-067) |
+| Doctor warns "Arbiter is installed without its parser" | `./omni arbiter update` | `arbiter probes` lists probes skipped for `tree_sitter_language_pack`: the install lacks the `ast` extra, so the gate reads little beyond secrets and supply chain |
 | Only the rule or the package | `./omni arbiter update [--source SRC]` | upgrades the package, rewrites the rule unless `--keep-rule`, pulls a vendored subtree (`--squash` only when the history was pulled that way; refuses to mix modes unless `--force`), re-records the version, suggests a baseline refresh |
 | Doctor warns "recorded X, installed Y" | `./omni arbiter sync` | the recorded and installed Arbiter versions differ |
 | The gate is green and old debt was paid down | `./omni arbiter baseline --refresh` | re-baselines from a full scan; refuses when the last gate was red or the scan was partial; prunes ids that vanished so a reintroduced finding counts as new |
 | Doctor warns the baseline predates a fixed ledger entry, or its config hash changed | the same | the baseline no longer describes the policy or the code |
 | Doctor warns "Commit identity: ... omni@local" | `git commit --amend --reset-author` (newest) or `git rebase -i <base>` | a commit since the gate base (or among the last 20 without one) carries an author or committer email that is not `git config user.email`, or a `.local` / `localhost` domain; a warning, never an error, and skipped when no email is configured (REQ-049) |
+
+### The 2026-12-17 move to bce5e47 (round 7), and from vendored to pinned
+
+Arbiter main `bce5e474a378d27579ba92251e9baf5c910c332f` was the first commit
+pinned (REQ-065, REQ-066). The pin moved to `37d8851` (Arbiter main with PR #34 merged) with
+REQ-067: installed with the `ast` extra, bce5e47 pulls
+`tree-sitter-language-pack` 2.2.0, which removed `download()`, and #34 caps it
+below 1.27. The vendored `arbiter/` copy was removed in the same change
+rather than pulled forward; it had last been pulled at 90e92f3. Two upstream
+changes needed wiring on this side:
+
+- **`--config arbiter.yaml`.** Arbiter now treats an `arbiter.yaml` it only
+  finds in the scanned folder as the target's own and drops anything in it
+  that hides or downgrades findings, `suppress` included (ARB-143, ARB-148);
+  the dropped keys are listed under `scan_scope.config.ignored` in
+  `report.json`. Passing the file with `--config` marks it as the operator's,
+  so it is trusted in full. The `completion.arbiter_gate` run text (in
+  `make_ai.py`'s `ARBITER_GATE_RULE` and in this repository's rulepack, kept
+  identical) and the scan `omni arbiter baseline` cuts from both pass it.
+  Without it, every `suppress` entry in this repository's `arbiter.yaml` is
+  dropped.
+- **`gate.tier_mode: legacy`.** The default `tiered` gate now reads only
+  findings whose precision tier is `verified`, and today one rule is verified
+  (`supply.unpinned-action`), so a new high-severity finding would be shown
+  but would not block. `legacy` keeps the gate this repository had: every
+  active finding counts against `fail_on`. Arbiter's configuration docs list
+  it as a tightening, honoured even from an untrusted file. The starter
+  `arbiter.yaml` that `omni arbiter install` writes sets it too.
+
+Config mistakes are now errors (a misspelt gate value exits 2), and a grade
+withheld because the scan read too little fails the gate unless the run was
+the operator's own narrowing such as `--changed` (ARB-149, ARB-152). The
+schema 1.0 baseline from 2026-10-09 is read unchanged.
 
 ## 10. Requirement ids across the two
 

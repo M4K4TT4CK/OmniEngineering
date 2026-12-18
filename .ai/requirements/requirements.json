@@ -2085,6 +2085,141 @@
         "Similarity reads source files",
         "so the map must be built in the project checkout"
       ]
+    },
+    {
+      "id": "REQ-065",
+      "category": "Integration",
+      "title": "Gate keeps its strictness under Arbiter main bce5e47: --config arbiter.yaml and gate.tier_mode legacy",
+      "description": "Newer Arbiter (ARB-148) drops suppress from an arbiter.yaml it only finds in the scanned folder, and its default tiered gate reads only verified-tier findings. completion.arbiter_gate and omni arbiter baseline pass --config arbiter.yaml; arbiter.yaml and the starter config set gate.tier_mode: legacy. Originally written alongside an unsquashed subtree pull of bce5e47 (branch arbiter-update, ea0e858); that pull was not merged, and REQ-066 replaced the vendored copy with a pinned package.",
+      "priority": "high",
+      "status": "completed",
+      "minimum_access_scope": [
+        "arbiter.yaml",
+        ".ai/rules/completion-workflow.json",
+        "make_ai.py",
+        "tests/test_arbiter_install.py",
+        "NOTICE",
+        "LICENSES/README.md",
+        "README.md",
+        "docs/arbiter-integration.md",
+        "CHANGELOG.md"
+      ],
+      "acceptance_criteria": [
+        "completion.arbiter_gate run text in the rulepack equals ARBITER_GATE_RULE and includes --config arbiter.yaml",
+        "The gate report records tier_mode legacy and no ignored config keys",
+        "omni gate passes on this repository with the 1.0 baseline",
+        "No root document calls arbiter/ proprietary or all rights reserved except dated history"
+      ],
+      "validation_required": [
+        "python3 -m unittest discover -s tests",
+        "omni gate",
+        "omni doctor"
+      ],
+      "documentation_required": [
+        "docs/arbiter-integration.md",
+        "NOTICE",
+        "LICENSES/README.md",
+        "README.md",
+        "CHANGELOG.md"
+      ],
+      "risk_notes": [
+        "Verified 2026-12-17: unit tests 581 run with 1 failure (adopt loop: doctor could not start arbiter mcp because the scratch venv lacked the mcp package) and 8 skipped; the 4 affected modules rerun with mcp available 99 tests OK (1 skipped); omni gate PASS (completion.tests and completion.arbiter_gate PASS; gate tier_mode legacy); omni doctor 23 passed 10 warnings 0 errors. Without --config the same gate fails on 147 new high+ findings because suppress is dropped. Baseline 1.0 kept: the 2026-10-09 ids still match 83 live findings.",
+        "Re-verified 2026-12-17 on branch arbiter-as-package (from main, no vendored copy) against the user-wide Arbiter install at bce5e47; see REQ-066"
+      ]
+    },
+    {
+      "id": "REQ-066",
+      "category": "Integration",
+      "title": "Arbiter is a pinned package, not a vendored copy",
+      "description": "This repository stops vendoring Arbiter under arbiter/ and installs it as a package pinned to one commit of https://github.com/paukennick/arbiter (ARBITER_SOURCE in .github/workflows/ci.yml, bce5e474a378d27579ba92251e9baf5c910c332f). Arbiter is edited only in its own repository; a newer Arbiter is taken by bumping the pinned commit. Removes the arbiter/** suppressions (arbiter.yaml, data-governance rule) and the vendored-arbiter CI job; the adopt loop installs the pinned commit. Subtree mode stays supported for adopters.",
+      "priority": "high",
+      "status": "completed",
+      "minimum_access_scope": [
+        "arbiter/",
+        ".github/workflows/ci.yml",
+        "arbiter.yaml",
+        ".ai/rules/data-governance.json",
+        "NOTICE",
+        "LICENSES/README.md",
+        "README.md",
+        "CONTRIBUTING.md",
+        "docs/arbiter-integration.md",
+        "CHANGELOG.md"
+      ],
+      "acceptance_criteria": [
+        "arbiter/ is absent from the tree",
+        "CI installs arbiter-eval[mcp] from ARBITER_SOURCE on Python 3.11+ and skips doctor and gate on 3.10 with a note",
+        "the adopt-loop job installs the pinned commit and passes --with-arbiter with it",
+        "notices describe Arbiter as a separate package not contained here",
+        "omni gate passes"
+      ],
+      "validation_required": [
+        "python -m unittest discover -s tests",
+        "omni gate",
+        "omni doctor"
+      ],
+      "documentation_required": [
+        "README.md",
+        "NOTICE",
+        "LICENSES/README.md",
+        "CONTRIBUTING.md",
+        "docs/arbiter-integration.md",
+        "CHANGELOG.md"
+      ],
+      "risk_notes": [
+        "CI now fetches Arbiter from GitHub on every run; an unreachable GitHub fails the install step",
+        "The pin is bce5e47 until Arbiter PR 34 (symlink-loop fix) merges; bump it then"
+      ]
+    },
+    {
+      "id": "REQ-067",
+      "category": "Integration",
+      "title": "One Arbiter pin that install, sync, update and CI share; update --ref moves it; installs include the parser",
+      "description": "ARBITER_PINNED_COMMIT in make_ai.py is the only pin: ARBITER_DEFAULT_SOURCE is the repository at that commit, omni arbiter install/sync/update default to it, and every CI job reads it from make_ai.py. omni arbiter update --ref <commit> reinstalls at the commit (a branch or tag frozen to the commit pip installed), records it, and in the template itself rewrites ARBITER_PINNED_COMMIT. Moving between commits force-reinstalls without dependencies then installs normally, because pip keeps a same-version arbiter-eval built from another commit. Installs use the mcp,ast extras, and omni doctor warns when arbiter probes reports probes skipped for a missing tree_sitter_language_pack. Pin moved to 37d8851 (Arbiter main with PR 34 merged): bce5e47 with the ast extra pulls tree-sitter-language-pack 2.2.0.",
+      "priority": "high",
+      "status": "completed",
+      "minimum_access_scope": [
+        "make_ai.py",
+        ".github/workflows/ci.yml",
+        "tests/test_arbiter_pin.py",
+        "tests/test_arbiter_sync.py",
+        "README.md",
+        "CONTRIBUTING.md",
+        "docs/arbiter-integration.md",
+        "CHANGELOG.md",
+        "design/cli-design.md",
+        ".ai/context-brief.md",
+        ".ai/project-map.md"
+      ],
+      "acceptance_criteria": [
+        "ARBITER_DEFAULT_SOURCE is git+ARBITER_REPO_URL@ARBITER_PINNED_COMMIT and ci.yml names no commit of its own",
+        "update --ref moves the template pin and records the adopter's source without touching an adopter's make_ai.py",
+        "a commit move is a --force-reinstall --no-deps run then a normal install",
+        "installs use arbiter-eval[mcp",
+        "ast]",
+        "doctor warns naming the probes skipped for tree_sitter_language_pack",
+        "omni gate passes",
+        "docs/arbiter-integration.md, README.md, CONTRIBUTING.md, design/cli-design.md and .ai/context-brief.md say Arbiter's repository is the source of truth, the pin moves in a pull request whose CI runs against the new commit, and list the omni arbiter commands"
+      ],
+      "validation_required": [
+        "python -m unittest discover -s tests",
+        "omni gate",
+        "omni doctor"
+      ],
+      "documentation_required": [
+        ".ai/context-brief.md",
+        "CHANGELOG.md",
+        "CONTRIBUTING.md",
+        "README.md",
+        "design/cli-design.md",
+        "docs/arbiter-integration.md"
+      ],
+      "risk_notes": [
+        "2026-12-18: pin moved to 37d88510673b182a9113db16cd22be00f791cfcb (Arbiter main after PR 34, identical tree to its tested head 5dd81e3) with omni arbiter update --ref; local install skipped because a running arbiter mcp server locks arbiter.exe, so CI is the install check",
+        "pip behaviour checked with pip 26.3.1 on Python 3.11 (upgrade alone kept bce5e47; the two-step move reached 5dd81e3 and tree-sitter-language-pack 1.25.2)",
+        "No merge-on-green-CI rule: main requires a pull request but no status checks, and the repository owner (M4K4TT4CK) controls that; the docs describe the CI a pin move runs without claiming it gates the merge",
+        "CI macOS cells moved to macos-15-intel on 2026-12-18 because GitHub's arm64 macOS pool did not assign runners (job annotation: not acquired by Runner of type hosted, capacity constraints); GitHub retires Intel macOS images in 2027, so move back to an arm64 label when that clears"
+      ]
     }
   ]
 }
