@@ -1,4 +1,27 @@
 # Changelog
+## 2026-12-17
+### Changed
+- `REQ-066` | Integration | Arbiter is a pinned package, not a vendored copy.
+  - `arbiter/` is removed. CI installs `arbiter-eval[mcp]` from `ARBITER_SOURCE` in
+    `.github/workflows/ci.yml`, pinned to Arbiter main `bce5e474a378d27579ba92251e9baf5c910c332f`
+    (round 7). Arbiter is edited only in its own repository; a newer Arbiter is a bump of that commit.
+  - The `vendored-arbiter` CI job is gone (Arbiter's own `pr-check` runs its suite); the test matrix
+    installs the pinned Arbiter on Python 3.11+ and skips doctor and gate on 3.10 with a note; the
+    adopt loop installs the pinned commit and adopts with it.
+  - The `arbiter/**` suppressions in `arbiter.yaml` and the data-governance rule are removed.
+  - `NOTICE`, `LICENSES/README.md`, `README.md`, `CONTRIBUTING.md` and `docs/arbiter-integration.md`
+    describe Arbiter as a separate Apache-2.0 package this repository installs but does not contain.
+    Subtree mode stays supported for adopters.
+- `REQ-065` | Integration | The gate keeps its strictness under the newer Arbiter (main bce5e47).
+  - Newer Arbiter drops `suppress` from an `arbiter.yaml` it only finds in the scanned folder
+    (ARB-148). The `completion.arbiter_gate` command (rulepack and `make_ai.py`'s template, kept
+    identical) and the scan `omni arbiter baseline` cuts now pass `--config arbiter.yaml`.
+  - Its default gate now blocks only on verified-tier findings, one rule today. `arbiter.yaml` and
+    the starter config `omni arbiter install` writes set `gate.tier_mode: legacy`, so every active
+    finding still counts against `fail_on`. Without it, Omni main's adopt-loop test fails against
+    the current Arbiter: the planted `verify=False` no longer blocks.
+  - `docs/arbiter-integration.md` section 9 records both settings.
+
 ## 2026-11-12
 ### Added
 - `REQ-061` | Component map | A component map, and a components layer in the graph and viewer.

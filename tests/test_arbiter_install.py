@@ -179,7 +179,7 @@ class TestGateRuleConstant(ArbiterInstallFixture):
         run = ma.ARBITER_GATE_RULE["validation"]["run"]
         self.assertIn("--baseline .arbiter/baseline.json", run)
         self.assertIn("--format json,sarif,pr-comment", run)
-        self.assertTrue(run.startswith("arbiter gate . --changed {base} --profile offline"))
+        self.assertTrue(run.startswith("arbiter gate . --changed {base} --profile offline --config arbiter.yaml"))
         self.assertEqual(ma.ARBITER_GATE_RULE["id"], ma.ARBITER_GATE_RULE_ID)
 
     def test_install_writes_the_constant_and_leaves_it_pristine(self) -> None:
@@ -214,7 +214,7 @@ class TestBaselineAtInstall(ArbiterInstallFixture):
         self.assertEqual(baseline["ids"], ["f:aaa", "f:bbb"])
         self.assertEqual(baseline["commit"], "abc1234")
         self.assertIn("commit .arbiter/baseline.json so the gate means new since this baseline", output)
-        self.assertIn(["arbiter", "scan", ".", "--profile", "offline", "--out", "arbiter-out/baseline", "--format", "json"], calls)
+        self.assertIn(["arbiter", "scan", ".", "--profile", "offline", "--config", "arbiter.yaml", "--out", "arbiter-out/baseline", "--format", "json"], calls)
         self.assertIn(["arbiter", "baseline", "arbiter-out/baseline/report.json", "--out", ".arbiter/baseline.json"], calls)
 
     def test_install_skips_the_baseline_when_arbiter_is_absent(self) -> None:

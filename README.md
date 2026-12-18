@@ -157,10 +157,9 @@ analyzers, a scorecard that refuses to grade what it did not inspect). Since
   summary and SARIF in code scanning, with the gate's exit code as the verdict.
 
 Three ways to have it: installed beside an adopted workspace
-(`./omni adopt --with-arbiter` or `./omni arbiter install`), vendored as a
-subtree (this repository's `main` keeps the whole Arbiter checkout
-under `arbiter/` with its own workspace, recognised by the gate, doctor and
-CI), or Arbiter governing itself with this workspace at its own root. Keep the
+(`./omni adopt --with-arbiter` or `./omni arbiter install`; this repository
+does this, pinned to one Arbiter commit), vendored as a subtree under
+`arbiter/` with its own workspace, recognised by the gate and doctor, or Arbiter governing itself with this workspace at its own root. Keep the
 two level with `./omni arbiter sync` (subtree pull or pip upgrade, reinstall,
 version record, baseline refresh, doctor, stopping at the first failing step)
 and `./omni update` for the workspace template; `./omni arbiter baseline
@@ -451,15 +450,15 @@ would be scanned as source, FAIL-012), and `.arbiter/baseline.json`. The table
 of what each file holds is in
 [docs/arbiter-integration.md section 3](docs/arbiter-integration.md#3-what-the-wiring-writes).
 `--skip-pip` writes the wiring only; `--dry-run` shows it. Arbiter is a
-separate, proprietary product: this installs and wires it, it does not vendor
-it.
+separate Apache-2.0 product, not on PyPI: this installs and wires it, it does
+not vendor it.
 
 Installation also cuts the **baseline**: a full offline scan of the project
-(`arbiter scan . --profile offline`), written by `arbiter baseline` to
+(`arbiter scan . --profile offline --config arbiter.yaml`), written by `arbiter baseline` to
 `.arbiter/baseline.json` as the list of finding ids the project accepts as
 known, stamped with the commit it was cut at and a sha256 of `arbiter.yaml`.
-The gate rule runs `arbiter gate . --changed <base> --baseline
-.arbiter/baseline.json --format json,sarif,pr-comment` (json is what omni
+The gate rule runs `arbiter gate . --changed <base> --config arbiter.yaml
+--baseline .arbiter/baseline.json --format json,sarif,pr-comment` (json is what omni
 reads back, sarif feeds code-scanning upload, pr-comment is the markdown a CI
 job posts), so a finding in the baseline is `existing` and only what is new
 since it can fail the gate. Without the file the gate treats every finding as
@@ -482,32 +481,26 @@ newest `fixed` failure-ledger entry (it may list findings that no longer
 exist), and when `arbiter.yaml` changed since it was cut (`config_hash`); all
 three clear with `omni arbiter baseline --refresh`.
 
-### The vendored Arbiter subtree
+### Arbiter as a pinned package
 
-Since 2026-10-09 this repository's `main` vendors Arbiter's own source tree
-under `arbiter/` as a git subtree with its full history, so the workspace and
-the evaluator can be read, cloned and run from one place:
+Arbiter is edited only in its own repository,
+https://github.com/paukennick/arbiter. This repository installs it as a
+package pinned to one commit (`ARBITER_SOURCE` in `.github/workflows/ci.yml`,
+REQ-066); it vendored a copy under `arbiter/` from 2026-10-09 to 2026-12-17.
 
 ```bash
-pip install -e "arbiter[mcp]"                                   # install from the subtree
-git subtree pull --prefix=arbiter https://github.com/paukennick/arbiter main   # take later arbiter changes
+python -m pip install "arbiter-eval[mcp] @ git+https://github.com/paukennick/arbiter@<commit>"
 ```
 
-Here the two run together: `omni gate` runs `arbiter gate . --changed`
-over this repository (with `arbiter/**` suppressed, because the subtree is
-gated by its own `arbiter.yaml`), `.mcp.json` registers both the `arbiter` and
-`omni` servers, `omni doctor` checks that the subtree runs the same CLI files
-as the root and names `cd arbiter && python omni update --source ..` when it
-does not, the code graph leaves `arbiter/` to the subtree's own graph, and the
-`vendored-arbiter` CI job runs Arbiter's suite whenever the subtree exists.
-The subtree's commits cite Arbiter's requirement ids, which the gate reads
-from `arbiter/.ai/requirements/` rather than as typos here.
+`omni gate` runs `arbiter gate . --changed` over this repository and
+`.mcp.json` registers both the `arbiter` and `omni` servers. To take a newer
+Arbiter, land the change upstream, bump the commit in `ARBITER_SOURCE`, and
+reinstall. Subtree mode (`arbiter/pyproject.toml` present) is still supported
+for adopters who want a copy in their own tree.
 
-Arbiter keeps its own `LICENSE` (all rights reserved) and `NOTICE.md` under
-`arbiter/`; the Apache-2.0 licence of this repository does not extend to it,
-and `NOTICE` and `LICENSES/README.md` at the root say so. A project adopting
-this workspace never receives the subtree: `omni adopt --with-arbiter` installs
-Arbiter from its own repository.
+Arbiter is a separate Apache-2.0 work (since 2026-10-21) with its own
+`LICENSE`, `NOTICE` and `NOTICE.md` in its repository; `NOTICE` and
+`LICENSES/README.md` at the root say so.
 
 ### Updating an adopted workspace
 
@@ -1629,10 +1622,10 @@ OmniEngineering names, marks, and project identity are governed by the
 repository trademark policy. User projects built with this workspace remain
 owned and licensed by their project owners.
 
-One directory is excluded: `arbiter/`, the vendored Arbiter subtree, is
-licensed under its own `arbiter/LICENSE` (all rights reserved) and the
-Apache-2.0 grant above does not extend to it. `NOTICE` and the license guide
-say so; see [The vendored Arbiter subtree](#the-vendored-arbiter-subtree).
+Arbiter, which this workspace installs but does not contain, is a separate
+work: also Apache-2.0, under its own `LICENSE` and `NOTICE` (copyright Nicholas
+J Pauken), not the grant above. `NOTICE` and the license guide say so; see
+[Arbiter as a pinned package](#arbiter-as-a-pinned-package).
 
 See:
 

@@ -2085,6 +2085,91 @@
         "Similarity reads source files",
         "so the map must be built in the project checkout"
       ]
+    },
+    {
+      "id": "REQ-065",
+      "category": "Integration",
+      "title": "Gate keeps its strictness under Arbiter main bce5e47: --config arbiter.yaml and gate.tier_mode legacy",
+      "description": "Newer Arbiter (ARB-148) drops suppress from an arbiter.yaml it only finds in the scanned folder, and its default tiered gate reads only verified-tier findings. completion.arbiter_gate and omni arbiter baseline pass --config arbiter.yaml; arbiter.yaml and the starter config set gate.tier_mode: legacy. Originally written alongside an unsquashed subtree pull of bce5e47 (branch arbiter-update, ea0e858); that pull was not merged, and REQ-066 replaced the vendored copy with a pinned package.",
+      "priority": "high",
+      "status": "completed",
+      "minimum_access_scope": [
+        "arbiter.yaml",
+        ".ai/rules/completion-workflow.json",
+        "make_ai.py",
+        "tests/test_arbiter_install.py",
+        "NOTICE",
+        "LICENSES/README.md",
+        "README.md",
+        "docs/arbiter-integration.md",
+        "CHANGELOG.md"
+      ],
+      "acceptance_criteria": [
+        "completion.arbiter_gate run text in the rulepack equals ARBITER_GATE_RULE and includes --config arbiter.yaml",
+        "The gate report records tier_mode legacy and no ignored config keys",
+        "omni gate passes on this repository with the 1.0 baseline",
+        "No root document calls arbiter/ proprietary or all rights reserved except dated history"
+      ],
+      "validation_required": [
+        "python3 -m unittest discover -s tests",
+        "omni gate",
+        "omni doctor"
+      ],
+      "documentation_required": [
+        "docs/arbiter-integration.md",
+        "NOTICE",
+        "LICENSES/README.md",
+        "README.md",
+        "CHANGELOG.md"
+      ],
+      "risk_notes": [
+        "Verified 2026-12-17: unit tests 581 run with 1 failure (adopt loop: doctor could not start arbiter mcp because the scratch venv lacked the mcp package) and 8 skipped; the 4 affected modules rerun with mcp available 99 tests OK (1 skipped); omni gate PASS (completion.tests and completion.arbiter_gate PASS; gate tier_mode legacy); omni doctor 23 passed 10 warnings 0 errors. Without --config the same gate fails on 147 new high+ findings because suppress is dropped. Baseline 1.0 kept: the 2026-10-09 ids still match 83 live findings.",
+        "Re-verified 2026-12-17 on branch arbiter-as-package (from main, no vendored copy) against the user-wide Arbiter install at bce5e47; see REQ-066"
+      ]
+    },
+    {
+      "id": "REQ-066",
+      "category": "Integration",
+      "title": "Arbiter is a pinned package, not a vendored copy",
+      "description": "This repository stops vendoring Arbiter under arbiter/ and installs it as a package pinned to one commit of https://github.com/paukennick/arbiter (ARBITER_SOURCE in .github/workflows/ci.yml, bce5e474a378d27579ba92251e9baf5c910c332f). Arbiter is edited only in its own repository; a newer Arbiter is taken by bumping the pinned commit. Removes the arbiter/** suppressions (arbiter.yaml, data-governance rule) and the vendored-arbiter CI job; the adopt loop installs the pinned commit. Subtree mode stays supported for adopters.",
+      "priority": "high",
+      "status": "completed",
+      "minimum_access_scope": [
+        "arbiter/",
+        ".github/workflows/ci.yml",
+        "arbiter.yaml",
+        ".ai/rules/data-governance.json",
+        "NOTICE",
+        "LICENSES/README.md",
+        "README.md",
+        "CONTRIBUTING.md",
+        "docs/arbiter-integration.md",
+        "CHANGELOG.md"
+      ],
+      "acceptance_criteria": [
+        "arbiter/ is absent from the tree",
+        "CI installs arbiter-eval[mcp] from ARBITER_SOURCE on Python 3.11+ and skips doctor and gate on 3.10 with a note",
+        "the adopt-loop job installs the pinned commit and passes --with-arbiter with it",
+        "notices describe Arbiter as a separate package not contained here",
+        "omni gate passes"
+      ],
+      "validation_required": [
+        "python -m unittest discover -s tests",
+        "omni gate",
+        "omni doctor"
+      ],
+      "documentation_required": [
+        "README.md",
+        "NOTICE",
+        "LICENSES/README.md",
+        "CONTRIBUTING.md",
+        "docs/arbiter-integration.md",
+        "CHANGELOG.md"
+      ],
+      "risk_notes": [
+        "CI now fetches Arbiter from GitHub on every run; an unreachable GitHub fails the install step",
+        "The pin is bce5e47 until Arbiter PR 34 (symlink-loop fix) merges; bump it then"
+      ]
     }
   ]
 }

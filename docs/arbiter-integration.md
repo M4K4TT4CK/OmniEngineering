@@ -29,15 +29,19 @@ through.
    product repository). `omni adopt --with-arbiter [SOURCE]` installs Arbiter
    while adopting, and `omni arbiter install --source SOURCE` adds it to a
    repository adopted earlier. The source is a local checkout (editable
-   install) or the GitHub URL. Arbiter is proprietary and not on PyPI.
-2. **Vendored as a subtree** (this repository's `main`, since 2026-10-09). The whole
-   Arbiter checkout sits under `arbiter/` with its own `.ai/` workspace. The
-   root workspace recognises it as a vendored workspace: the requirement-id
-   gate accepts ids from its registry, doctor checks its CLI copies are level
-   with the root's, and CI runs its own suite, claim-integrity and mutation
-   checks. The root still gates the whole tree with its own `arbiter.yaml`,
-   which suppresses findings inside `arbiter/` because the subtree gates
-   itself.
+   install) or the GitHub URL. Arbiter is a separate Apache-2.0 work and not on PyPI.
+2. **Vendored as a subtree** (supported for adopters who want a copy in
+   their tree; this repository stopped vendoring on 2026-12-17, REQ-066). The
+   whole Arbiter checkout sits under `arbiter/` with its own `.ai/` workspace.
+   The root workspace recognises it as a vendored workspace: the requirement-id
+   gate accepts ids from its registry, and doctor checks its CLI copies are level
+   with the root's. Suppress `arbiter/**` in the root `arbiter.yaml` (passed with
+   `--config`), because the subtree gates itself.
+
+   This repository installs Arbiter as a package instead, pinned to one commit
+   of its own repository: `ARBITER_SOURCE` in `.github/workflows/ci.yml`
+   (section 8). Arbiter is edited only in its own repository, and a newer
+   Arbiter is taken by bumping that commit.
 3. **Arbiter governing itself.** The Arbiter repository carries the
    OmniEngineering workspace at its root and wires its own gate into
    `omni gate`, so every Arbiter change is both governed and self-scanned.
@@ -52,8 +56,8 @@ skipped when present and never overwritten:
 | File | What it holds | Why |
 |---|---|---|
 | `.mcp.json` | an `arbiter` server entry (`arbiter mcp`) beside `omni` | assistants get `arbiter_scan`, `arbiter_gate`, `arbiter_review_queue` as tools; `omni doctor` starts the server for real (once a day, see section 4) |
-| `.ai/rules/completion-workflow.json` | the required rule `completion.arbiter_gate`, type `command`, run text `arbiter gate . --changed {base} --profile offline --baseline .arbiter/baseline.json --out arbiter-out/omni-gate --format json,sarif,pr-comment` | `omni gate` runs Arbiter on the change set and fails when Arbiter fails |
-| `arbiter.yaml` | a starter policy: profile offline, fail on critical, fail on new high | the gate has a policy on day one |
+| `.ai/rules/completion-workflow.json` | the required rule `completion.arbiter_gate`, type `command`, run text `arbiter gate . --changed {base} --profile offline --config arbiter.yaml --baseline .arbiter/baseline.json --out arbiter-out/omni-gate --format json,sarif,pr-comment` | `omni gate` runs Arbiter on the change set and fails when Arbiter fails |
+| `arbiter.yaml` | a starter policy: profile offline, fail on critical, fail on new high, `gate.tier_mode: legacy` | the gate has a policy on day one |
 | `.gitignore` | `arbiter-out/` and `.arbiter/cache.json` | reports and the cache are never scanned as source (FAIL-012) and never committed |
 | `.arbiter/baseline.json` | the ids of every finding present at install, from a full offline scan, plus the commit and the hash of `arbiter.yaml` | "new" means new since adoption, so a legacy repository can adopt without failing on its existing debt. Commit it. |
 
@@ -82,7 +86,7 @@ omni gate  (pre-commit hook, Claude Stop hook, CI)
    ├─ impact: 2 requirement(s), 1 failure(s), 1 suite(s) ...        ← graph impact of the change set
    ├─ completion.tests ──► omni test run --impacted                 ← the registered suites the change reaches
    │     ran     completion.tests 41.2s PASS   /   memo    completion.tests passed (memo)
-   └─ completion.arbiter_gate ──► arbiter gate . --changed <base> --baseline .arbiter/baseline.json
+   └─ completion.arbiter_gate ──► arbiter gate . --changed <base> --config arbiter.yaml --baseline .arbiter/baseline.json
                                     ├─ probes + analyzers on the changed files
                                     ├─ governance probe: reads .ai/failures/failure-ledger.json
                                     │     open FAIL whose affected file changed without its regression test → finding
@@ -332,14 +336,13 @@ visible in the Security tab without failing the check.
 
 | Job | Proves |
 |---|---|
-| Tests, doctor & gate (3 OS × Python 3.10/3.12) | the workspace tooling on every platform; with a vendored Arbiter present and an interpreter that meets `requires-python` from `arbiter/pyproject.toml`, Arbiter is installed, doctor starts both MCP servers for real and the gate runs `arbiter gate`; the SARIF is uploaded |
-| Vendored Arbiter subtree tests | the subtree's own pytest suite, claim-integrity and mutation checks, so the copy cannot rot |
-| Adopt loop | `omni adopt --with-arbiter` into a temp directory, commit, plant `verify=False`, `omni gate` fails naming `completion.arbiter_gate` alone while the required `completion.tests` runs and passes with no suite registered, fix it, `omni gate` passes with the tests rule run again: the seam works end to end, not just each half |
+| Tests, doctor & gate (3 OS × Python 3.10/3.12) | the workspace tooling on every platform; on Python 3.11+ the Arbiter commit pinned in `ARBITER_SOURCE` is installed, doctor starts both MCP servers for real and the gate runs `arbiter gate`; the SARIF is uploaded. On 3.10, which Arbiter does not support, doctor and gate are skipped with a note |
+| Adopt loop | `omni adopt --with-arbiter "$ARBITER_SOURCE"` into a temp directory, commit, plant `verify=False`, `omni gate` fails naming `completion.arbiter_gate` alone while the required `completion.tests` runs and passes with no suite registered, fix it, `omni gate` passes with the tests rule run again: the seam works end to end, not just each half |
 | Optional graph extra | the five-layer graph builds and the viewer renders |
 | Graph viewer in headless Chromium | the rendered viewer is driven in a real browser: Findings tab, search, detail panel, the trace to a requirement and to a failure, the severity colour mode, no console errors |
 
-Arbiter's own `pr-check` runs its suite, integrity and mutation tools, the
-analyzers, `omni doctor`, `omni gate` and a self-scan with `--github` and
+Arbiter's own suite, integrity and mutation tools run in Arbiter's repository,
+not here: its `pr-check` runs them with the analyzers, `omni doctor`, `omni gate` and a self-scan with `--github` and
 `--no-cache`.
 
 ## 9. Keeping the two level
@@ -378,6 +381,36 @@ The pieces are still available one at a time:
 | The gate is green and old debt was paid down | `./omni arbiter baseline --refresh` | re-baselines from a full scan; refuses when the last gate was red or the scan was partial; prunes ids that vanished so a reintroduced finding counts as new |
 | Doctor warns the baseline predates a fixed ledger entry, or its config hash changed | the same | the baseline no longer describes the policy or the code |
 | Doctor warns "Commit identity: ... omni@local" | `git commit --amend --reset-author` (newest) or `git rebase -i <base>` | a commit since the gate base (or among the last 20 without one) carries an author or committer email that is not `git config user.email`, or a `.local` / `localhost` domain; a warning, never an error, and skipped when no email is configured (REQ-049) |
+
+### The 2026-12-17 move to bce5e47 (round 7), and from vendored to pinned
+
+Arbiter main `bce5e474a378d27579ba92251e9baf5c910c332f` is the commit CI pins
+(REQ-065, REQ-066). The vendored `arbiter/` copy was removed in the same change
+rather than pulled forward; it had last been pulled at 90e92f3. Two upstream
+changes needed wiring on this side:
+
+- **`--config arbiter.yaml`.** Arbiter now treats an `arbiter.yaml` it only
+  finds in the scanned folder as the target's own and drops anything in it
+  that hides or downgrades findings, `suppress` included (ARB-143, ARB-148);
+  the dropped keys are listed under `scan_scope.config.ignored` in
+  `report.json`. Passing the file with `--config` marks it as the operator's,
+  so it is trusted in full. The `completion.arbiter_gate` run text (in
+  `make_ai.py`'s `ARBITER_GATE_RULE` and in this repository's rulepack, kept
+  identical) and the scan `omni arbiter baseline` cuts from both pass it.
+  Without it, every `suppress` entry in this repository's `arbiter.yaml` is
+  dropped.
+- **`gate.tier_mode: legacy`.** The default `tiered` gate now reads only
+  findings whose precision tier is `verified`, and today one rule is verified
+  (`supply.unpinned-action`), so a new high-severity finding would be shown
+  but would not block. `legacy` keeps the gate this repository had: every
+  active finding counts against `fail_on`. Arbiter's configuration docs list
+  it as a tightening, honoured even from an untrusted file. The starter
+  `arbiter.yaml` that `omni arbiter install` writes sets it too.
+
+Config mistakes are now errors (a misspelt gate value exits 2), and a grade
+withheld because the scan read too little fails the gate unless the run was
+the operator's own narrowing such as `--changed` (ARB-149, ARB-152). The
+schema 1.0 baseline from 2026-10-09 is read unchanged.
 
 ## 10. Requirement ids across the two
 

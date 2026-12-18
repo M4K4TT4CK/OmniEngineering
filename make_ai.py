@@ -604,6 +604,9 @@ gate:
     severity: critical
     new: high
   gate_on_inferred: false
+  # Arbiter's default `tiered` gate reads only verified-tier findings; legacy
+  # keeps the severity gate over every active finding (REQ-065).
+  tier_mode: legacy
 """
 # The completion rule `omni arbiter install` writes. `--baseline` makes the
 # gate label findings new/existing against .arbiter/baseline.json (REQ-038);
@@ -617,7 +620,7 @@ ARBITER_GATE_RULE: dict[str, Any] = {
     "scope": ["completion", "validation"],
     "validation": {
         "type": "command",
-        "run": "arbiter gate . --changed {base} --profile offline --baseline .arbiter/baseline.json --out arbiter-out/omni-gate --format json,sarif,pr-comment",
+        "run": "arbiter gate . --changed {base} --profile offline --config arbiter.yaml --baseline .arbiter/baseline.json --out arbiter-out/omni-gate --format json,sarif,pr-comment",
         "when_changed": ["**"],
         "ignore": [".ai/**", "CHANGELOG.md", "*.md", "docs/**"],
         "timeout": 600,
@@ -4619,7 +4622,10 @@ def arbiter_write_baseline(
         print(f"- {ARBITER_BASELINE_PATH}: `arbiter` is not on PATH; `omni arbiter install`, then rerun")
         return 1
 
-    scan = ["arbiter", "scan", ".", "--profile", "offline", "--out", scan_out, "--format", "json", *scan_args]
+    # REQ-065: Arbiter (ARB-148) drops `suppress` from an arbiter.yaml it only finds in the scanned folder;
+    # passing the file names it as the operator's, so the baseline is cut under the policy the gate runs.
+    config = ["--config", ARBITER_CONFIG_FILE] if (target_root / ARBITER_CONFIG_FILE).is_file() else []
+    scan = ["arbiter", "scan", ".", "--profile", "offline", *config, "--out", scan_out, "--format", "json", *scan_args]
     print(f"- scan: {' '.join(scan)} (a full offline scan; this can take a while)")
     code, tail = _arbiter_run(scan, target_root, 1800)
     if code != 0:

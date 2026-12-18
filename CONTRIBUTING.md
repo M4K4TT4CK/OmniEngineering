@@ -35,8 +35,9 @@ Useful contributions include:
 - Before submitting, run `python3 -m unittest discover -s tests`,
   `./omni doctor` and `./omni gate`. The gate wants a requirement
   (`./omni requirement add`) and a `CHANGELOG.md` entry that cites it.
-- Do not change `arbiter/`: it is a vendored subtree of a separately licensed
-  project; send Arbiter changes upstream.
+- Arbiter is a separately licensed project installed as a package, not part of
+  this repository: send Arbiter changes to https://github.com/paukennick/arbiter,
+  then bump `ARBITER_SOURCE` in `.github/workflows/ci.yml` to the new commit.
 
 ## Forks And Naming
 
