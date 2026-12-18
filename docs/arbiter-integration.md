@@ -39,9 +39,10 @@ through.
    `--config`), because the subtree gates itself.
 
    This repository installs Arbiter as a package instead, pinned to one commit
-   of its own repository: `ARBITER_SOURCE` in `.github/workflows/ci.yml`
-   (section 8). Arbiter is edited only in its own repository, and a newer
-   Arbiter is taken by bumping that commit.
+   of its own repository: `ARBITER_PINNED_COMMIT` in `make_ai.py`, which
+   install, sync, update and CI all read (REQ-067). Arbiter is edited only in
+   its own repository, and `omni arbiter update --ref <commit>` moves the pin
+   (section 9).
 3. **Arbiter governing itself.** The Arbiter repository carries the
    OmniEngineering workspace at its root and wires its own gate into
    `omni gate`, so every Arbiter change is both governed and self-scanned.
@@ -336,7 +337,7 @@ visible in the Security tab without failing the check.
 
 | Job | Proves |
 |---|---|
-| Tests, doctor & gate (3 OS × Python 3.10/3.12) | the workspace tooling on every platform; on Python 3.11+ the Arbiter commit pinned in `ARBITER_SOURCE` is installed, doctor starts both MCP servers for real and the gate runs `arbiter gate`; the SARIF is uploaded. On 3.10, which Arbiter does not support, doctor and gate are skipped with a note |
+| Tests, doctor & gate (3 OS × Python 3.10/3.12) | the workspace tooling on every platform; on Python 3.11+ the Arbiter commit pinned in `make_ai.py` is installed with its `mcp` and `ast` extras, doctor starts both MCP servers for real and the gate runs `arbiter gate`; the SARIF is uploaded. On 3.10, which Arbiter does not support, doctor and gate are skipped with a note |
 | Adopt loop | `omni adopt --with-arbiter "$ARBITER_SOURCE"` into a temp directory, commit, plant `verify=False`, `omni gate` fails naming `completion.arbiter_gate` alone while the required `completion.tests` runs and passes with no suite registered, fix it, `omni gate` passes with the tests rule run again: the seam works end to end, not just each half |
 | Optional graph extra | the five-layer graph builds and the viewer renders |
 | Graph viewer in headless Chromium | the rendered viewer is driven in a real browser: Findings tab, search, detail panel, the trace to a requirement and to a failure, the severity colour mode, no console errors |
@@ -354,14 +355,14 @@ prints the commands only.
 
 | Step | Subtree mode (`arbiter/pyproject.toml` present) | Pip mode |
 |---|---|---|
-| 1 | `git subtree pull --prefix=arbiter <source> <branch> -m "Pull Arbiter <branch> into arbiter/"` (`--squash` added when the history was pulled that way) | `python -m pip install --upgrade` from the recorded source |
-| 2 | `python -m pip install -e ./arbiter[mcp]` | |
+| 1 | `git subtree pull --prefix=arbiter <source> <branch> -m "Pull Arbiter <branch> into arbiter/"` (`--squash` added when the history was pulled that way) | `python -m pip install --upgrade` from the recorded source; when that pins a commit the installed copy was not built from, a `--force-reinstall --no-deps` run then a normal install instead (pip would otherwise keep the old commit) |
+| 2 | `python -m pip install -e ./arbiter[mcp,ast]` | |
 | 3 | re-record the installed version and the source under `arbiter` in `.ai/omni-version.json` | the same |
 | 4 | `omni arbiter baseline` (`--refresh` when a baseline exists) unless `--skip-baseline` | the same |
 | 5 | `omni doctor` | the same |
 
 `--source` is the git URL (subtree) or pip source; it defaults to the source
-recorded at install, else `https://github.com/paukennick/arbiter`. A recorded
+recorded at install, else the pinned default `git+https://github.com/paukennick/arbiter@<ARBITER_PINNED_COMMIT>`. A recorded
 local path inside the repository (what `adopt --with-arbiter ./arbiter`
 records) is the subtree itself, so the pull falls back to the upstream URL.
 `--branch` defaults to `main`. A subtree conflict stops the sequence: resolve
@@ -376,6 +377,8 @@ The pieces are still available one at a time:
 |---|---|---|
 | The workspace template moved | `./omni update --source ../OmniEngineering` | 3-way merge of the template-managed files; warns when the installed `completion.arbiter_gate` rule drifted from the template |
 | Arbiter moved | `./omni arbiter sync [--source SRC] [--branch B]` | the five steps above |
+| Move to another Arbiter commit | `./omni arbiter update --ref <commit>` | reinstalls at the commit (a branch or tag is frozen to the commit pip installed), records it in `.ai/omni-version.json`, and in the template itself rewrites `ARBITER_PINNED_COMMIT` in `make_ai.py`, so CI and new installs follow; an adopter's copy of `make_ai.py` is left to `omni update` (REQ-067) |
+| Doctor warns "Arbiter is installed without its parser" | `./omni arbiter update` | `arbiter probes` lists probes skipped for `tree_sitter_language_pack`: the install lacks the `ast` extra, so the gate reads little beyond secrets and supply chain |
 | Only the rule or the package | `./omni arbiter update [--source SRC]` | upgrades the package, rewrites the rule unless `--keep-rule`, pulls a vendored subtree (`--squash` only when the history was pulled that way; refuses to mix modes unless `--force`), re-records the version, suggests a baseline refresh |
 | Doctor warns "recorded X, installed Y" | `./omni arbiter sync` | the recorded and installed Arbiter versions differ |
 | The gate is green and old debt was paid down | `./omni arbiter baseline --refresh` | re-baselines from a full scan; refuses when the last gate was red or the scan was partial; prunes ids that vanished so a reintroduced finding counts as new |
@@ -384,8 +387,11 @@ The pieces are still available one at a time:
 
 ### The 2026-12-17 move to bce5e47 (round 7), and from vendored to pinned
 
-Arbiter main `bce5e474a378d27579ba92251e9baf5c910c332f` is the commit CI pins
-(REQ-065, REQ-066). The vendored `arbiter/` copy was removed in the same change
+Arbiter main `bce5e474a378d27579ba92251e9baf5c910c332f` was the first commit
+pinned (REQ-065, REQ-066). The pin moved to `5dd81e3` (Arbiter PR #34) with
+REQ-067: installed with the `ast` extra, bce5e47 pulls
+`tree-sitter-language-pack` 2.2.0, which removed `download()`, and #34 caps it
+below 1.27. The vendored `arbiter/` copy was removed in the same change
 rather than pulled forward; it had last been pulled at 90e92f3. Two upstream
 changes needed wiring on this side:
 

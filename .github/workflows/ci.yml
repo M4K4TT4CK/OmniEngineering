@@ -6,10 +6,9 @@ on:
     branches:
       - main
 
-# Arbiter is a separate package, pinned to one commit of its own repository (REQ-066). Bump the
-# commit here to take a newer Arbiter; this repository holds no copy of it.
-env:
-  ARBITER_SOURCE: git+https://github.com/paukennick/arbiter@bce5e474a378d27579ba92251e9baf5c910c332f
+# Arbiter is a separate package, pinned to one commit of its own repository (REQ-066). The pin
+# lives in make_ai.py (ARBITER_DEFAULT_SOURCE, REQ-067), the same one `omni arbiter install`
+# and `sync` take; each job reads it from there. `omni arbiter update --ref <commit>` moves it.
 
 jobs:
   test:
@@ -46,10 +45,16 @@ jobs:
           echo "supported=$supported" >> "$GITHUB_OUTPUT"
           echo "arbiter supported on this interpreter: $supported"
 
+      - name: Read the Arbiter pin from make_ai.py
+        shell: bash
+        run: |
+          python -c 'import make_ai as m; print(f"ARBITER_SOURCE={m.ARBITER_DEFAULT_SOURCE}"); print(f"ARBITER_SPEC=arbiter-eval[{m.ARBITER_PIP_EXTRAS}] @ {m.ARBITER_DEFAULT_SOURCE}")' >> "$GITHUB_ENV"
+          cat "$GITHUB_ENV"
+
       - name: Install the pinned Arbiter
         if: steps.arbiter.outputs.supported == 'true'
         shell: bash
-        run: python -m pip install "arbiter-eval[mcp] @ ${ARBITER_SOURCE}"
+        run: python -m pip install "${ARBITER_SPEC}"
 
       # `python <script>` (not `./omni` or `python3`) so this step is identical on Linux, macOS and Windows:
       # it doesn't depend on the executable bit or on which of python/python3 is on PATH.
@@ -135,8 +140,14 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install the pinned Arbiter with its MCP extra
-        run: python -m pip install "arbiter-eval[mcp] @ ${ARBITER_SOURCE}"
+      - name: Read the Arbiter pin from make_ai.py
+        shell: bash
+        run: |
+          python -c 'import make_ai as m; print(f"ARBITER_SOURCE={m.ARBITER_DEFAULT_SOURCE}"); print(f"ARBITER_SPEC=arbiter-eval[{m.ARBITER_PIP_EXTRAS}] @ {m.ARBITER_DEFAULT_SOURCE}")' >> "$GITHUB_ENV"
+          cat "$GITHUB_ENV"
+
+      - name: Install the pinned Arbiter with its MCP and parser extras
+        run: python -m pip install "${ARBITER_SPEC}"
 
       - name: Adopt, plant verify=False, gate fails, fix it, gate passes
         shell: bash

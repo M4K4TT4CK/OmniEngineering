@@ -37,7 +37,8 @@ Useful contributions include:
   (`./omni requirement add`) and a `CHANGELOG.md` entry that cites it.
 - Arbiter is a separately licensed project installed as a package, not part of
   this repository: send Arbiter changes to https://github.com/paukennick/arbiter,
-  then bump `ARBITER_SOURCE` in `.github/workflows/ci.yml` to the new commit.
+  then move the pin with `./omni arbiter update --ref <commit>` (it rewrites
+  `ARBITER_PINNED_COMMIT` in `make_ai.py`, which CI and new installs read).
 
 ## Forks And Naming
 

@@ -2170,6 +2170,48 @@
         "CI now fetches Arbiter from GitHub on every run; an unreachable GitHub fails the install step",
         "The pin is bce5e47 until Arbiter PR 34 (symlink-loop fix) merges; bump it then"
       ]
+    },
+    {
+      "id": "REQ-067",
+      "category": "Integration",
+      "title": "One Arbiter pin that install, sync, update and CI share; update --ref moves it; installs include the parser",
+      "description": "ARBITER_PINNED_COMMIT in make_ai.py is the only pin: ARBITER_DEFAULT_SOURCE is the repository at that commit, omni arbiter install/sync/update default to it, and every CI job reads it from make_ai.py. omni arbiter update --ref <commit> reinstalls at the commit (a branch or tag frozen to the commit pip installed), records it, and in the template itself rewrites ARBITER_PINNED_COMMIT. Moving between commits force-reinstalls without dependencies then installs normally, because pip keeps a same-version arbiter-eval built from another commit. Installs use the mcp,ast extras, and omni doctor warns when arbiter probes reports probes skipped for a missing tree_sitter_language_pack. Pin moved to 5dd81e3 (Arbiter PR 34): bce5e47 with the ast extra pulls tree-sitter-language-pack 2.2.0.",
+      "priority": "high",
+      "status": "completed",
+      "minimum_access_scope": [
+        "make_ai.py",
+        ".github/workflows/ci.yml",
+        "tests/test_arbiter_pin.py",
+        "tests/test_arbiter_sync.py",
+        "README.md",
+        "CONTRIBUTING.md",
+        "docs/arbiter-integration.md",
+        "CHANGELOG.md"
+      ],
+      "acceptance_criteria": [
+        "ARBITER_DEFAULT_SOURCE is git+ARBITER_REPO_URL@ARBITER_PINNED_COMMIT and ci.yml names no commit of its own",
+        "update --ref moves the template pin and records the adopter's source without touching an adopter's make_ai.py",
+        "a commit move is a --force-reinstall --no-deps run then a normal install",
+        "installs use arbiter-eval[mcp",
+        "ast]",
+        "doctor warns naming the probes skipped for tree_sitter_language_pack",
+        "omni gate passes"
+      ],
+      "validation_required": [
+        "python -m unittest discover -s tests",
+        "omni gate",
+        "omni doctor"
+      ],
+      "documentation_required": [
+        "README.md",
+        "CONTRIBUTING.md",
+        "docs/arbiter-integration.md",
+        "CHANGELOG.md"
+      ],
+      "risk_notes": [
+        "The pin is Arbiter PR 34's head 5dd81e3 until that PR merges; then run omni arbiter update --ref <merge commit>",
+        "pip behaviour checked with pip 26.3.1 on Python 3.11 (upgrade alone kept bce5e47; the two-step move reached 5dd81e3 and tree-sitter-language-pack 1.25.2)"
+      ]
     }
   ]
 }

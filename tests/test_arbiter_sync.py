@@ -167,6 +167,14 @@ class TestSubtreeMode(SyncFixture):
 
 
 class TestPipMode(SyncFixture):
+    def setUp(self) -> None:
+        super().setUp()
+        # The installed copy already sits at the pinned commit, so the upgrade is one ordinary
+        # run; moving between commits is covered in test_arbiter_pin.py (REQ-067).
+        patcher = mock.patch.object(ma, "installed_arbiter_commit", return_value=ma.ARBITER_PINNED_COMMIT)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_pip_mode_upgrades_from_the_recorded_source_then_records_baselines_and_doctors(self) -> None:
         code, out, err, calls = self.sync()
         self.assertEqual(code, 0, out + err)

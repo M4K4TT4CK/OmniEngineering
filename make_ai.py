@@ -590,8 +590,19 @@ OMNI_VERSION_FILE = ".ai/omni-version.json"
 # workspace pairs with: `omni gate` can run `arbiter gate` through a
 # `command` rule, and `omni doctor` starts its MCP server. Adopting with
 # --with-arbiter installs the package and writes the wiring files.
-ARBITER_DEFAULT_SOURCE = "git+https://github.com/paukennick/arbiter"
-ARBITER_PIP_EXTRAS = "mcp"
+#
+# The pin (REQ-067): Arbiter's own repository is the only place it is edited,
+# and this commit is the one Arbiter every install, sync and CI run takes by
+# default. CI reads ARBITER_DEFAULT_SOURCE from here, so the pin lives in one
+# place. `omni arbiter update --ref <commit>` moves it (and the adopter's
+# recorded source); edit nothing else.
+ARBITER_REPO_URL = "https://github.com/paukennick/arbiter"
+ARBITER_PINNED_COMMIT = "5dd81e3d555c952c9cf00a2148b815d5aa7ad12f"
+ARBITER_DEFAULT_SOURCE = f"git+{ARBITER_REPO_URL}@{ARBITER_PINNED_COMMIT}"
+# mcp: `omni doctor` starts `arbiter mcp`. ast: the parser most of Arbiter's
+# language rule packs need; without it they report "tree-sitter not installed"
+# and the scan covers little beyond secrets and supply chain (REQ-067).
+ARBITER_PIP_EXTRAS = "mcp,ast"
 ARBITER_GATE_RULE_ID = "completion.arbiter_gate"
 COMPLETION_RULEPACK_PATH = ".ai/rules/completion-workflow.json"
 ARBITER_STARTER_CONFIG = """# Arbiter policy for this repository. See docs/configuration.md in the
@@ -3798,6 +3809,7 @@ def build_doctor_report(probe: bool = False) -> DoctorReport:
     validate_vendored_workspaces(report)
     validate_arbiter_baseline(report)
     validate_arbiter_version(report)
+    validate_arbiter_parser(report)
     validate_omni_version_present(report)
     report.posture = compute_posture()
     return report
@@ -4023,6 +4035,20 @@ def drop_arbiter_gate_rule(target_root: Path, dry_run: bool = False) -> None:
         write_json(rulepack_path, rulepack)
 
 
+def _arbiter_pip_commands(source: str, upgrade: bool = False) -> list[list[str]]:
+    """The pip runs that leave Arbiter installed from `source`. A git source pinned
+    to a ref the installed copy was not built from needs two (REQ-067): pip keeps
+    an installed `arbiter-eval` whose version matches even when the commit differs
+    (checked with pip 26.3: --upgrade from bce5e47 to 5dd81e3 left bce5e47), so
+    the package is force-reinstalled without its dependencies, then installed
+    normally so a changed dependency bound (a cap Arbiter added) is honoured."""
+    command = _arbiter_pip_command(source)
+    _, ref = _split_git_ref(source)
+    if ref and installed_arbiter_commit() != ref:
+        return [command + ["--force-reinstall", "--no-deps"], command]
+    return [command + (["--upgrade"] if upgrade else [])]
+
+
 def _arbiter_pip_command(source: str) -> list[str]:
     """`pip install` for a local checkout (editable, so a developer's fixes
     land immediately) or for a git/PyPI spec, both with the extra the MCP
@@ -4052,15 +4078,18 @@ def arbiter_install(target_root: Path, source: str, skip_pip: bool = False, dry_
     if skip_pip:
         print("- pip: skipped (--skip-pip); make sure `arbiter` is on PATH before `omni gate` runs")
     else:
-        command = _arbiter_pip_command(source)
-        print(f"- pip: {verb}run {' '.join(command)}")
-        if not dry_run:
+        for command in _arbiter_pip_commands(source):
+            print(f"- pip: {verb}run {' '.join(command)}")
+            if dry_run:
+                continue
             completed = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace")
             if completed.returncode != 0:
                 tail = "\n".join((completed.stdout + "\n" + completed.stderr).strip().splitlines()[-5:])
                 print(f"  pip failed (exit {completed.returncode}):\n{tail}", file=sys.stderr)
                 status = 1
-            elif shutil.which("arbiter") is None:
+                break
+        if not dry_run and status == 0:
+            if shutil.which("arbiter") is None:
                 print("  installed, but `arbiter` is not on PATH in this shell; open a new one or check pip's script directory")
 
     if dry_run:
@@ -4816,6 +4845,46 @@ def record_arbiter_version(target_root: Path, source: str) -> None:
     print(f"- {OMNI_VERSION_FILE}: recorded arbiter {version} from {source}")
 
 
+ARBITER_PARSER_MISSING = "missing python package: tree_sitter_language_pack"
+
+
+def _arbiter_gate_wired(root: Path) -> bool:
+    try:
+        rulepack = load_json(root / COMPLETION_RULEPACK_PATH)
+    except (OSError, json.JSONDecodeError):
+        return False
+    rules = rulepack.get("rules", []) if isinstance(rulepack, dict) else []
+    return any(isinstance(r, dict) and r.get("id") == ARBITER_GATE_RULE_ID for r in rules)
+
+
+def validate_arbiter_parser(report: DoctorReport, root: Path = Path(".")) -> None:
+    """REQ-067: with the Arbiter gate wired, the installed Arbiter must have its parser
+    (the `ast` extra). Without it its language rule packs and AST checks skip, so the
+    gate passes on a scan that read little beyond secrets and supply chain."""
+    if shutil.which("arbiter") is None or not _arbiter_gate_wired(root):
+        return
+    try:
+        completed = subprocess.run(
+            ["arbiter", "probes", str(root), "--no-adapters"], capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=120,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return
+    if completed.returncode != 0:
+        return
+    skipped = [line.split()[0] for line in (completed.stdout or "").splitlines()
+               if ARBITER_PARSER_MISSING in line and line.split()]
+    if skipped:
+        report.warning(
+            f"Arbiter is installed without its parser: {len(skipped)} probe(s) skip ({', '.join(skipped)}), "
+            f"so the gate checks little beyond secrets and supply chain. Reinstall with the ast extra: "
+            f"`omni arbiter update` (installs arbiter-eval[{ARBITER_PIP_EXTRAS}]) or "
+            f"`python -m pip install \"arbiter-eval[ast] @ {ARBITER_DEFAULT_SOURCE}\"`"
+        )
+    else:
+        report.pass_check("Arbiter's parser is installed: its language rule packs can run")
+
+
 def validate_arbiter_version(report: DoctorReport) -> None:
     """When the version file records an Arbiter and one is installed, the two must agree."""
     info = read_omni_version_file()
@@ -4859,11 +4928,45 @@ def warn_arbiter_rule_drift(target_root: Path) -> bool:
     return True
 
 
+def _split_git_ref(source: str) -> tuple[str, str | None]:
+    """A pip VCS source's URL and its `@ref`, if any: `git+https://h/r@abc` ->
+    (`git+https://h/r`, `abc`). Only an `@` after the last `/` is a ref, so
+    the user part of `git+ssh://git@host/repo` stays in the URL."""
+    if not source.startswith("git+"):
+        return source, None
+    at = source.rfind("@")
+    if at > source.rfind("/"):
+        return source[:at], source[at + 1:] or None
+    return source, None
+
+
+def arbiter_source_at(source: str, ref: str) -> str:
+    """`source` (a git+ URL, with or without a ref) pinned to `ref`."""
+    url, _ = _split_git_ref(source)
+    return f"{url}@{ref}"
+
+
+def installed_arbiter_commit() -> str | None:
+    """The commit the installed `arbiter-eval` was built from, from pip's
+    direct_url.json (PEP 610), when it was installed from git; else None."""
+    from importlib import metadata
+    try:
+        text = metadata.distribution("arbiter-eval").read_text("direct_url.json")
+    except metadata.PackageNotFoundError:
+        return None
+    try:
+        info = json.loads(text or "{}")
+    except json.JSONDecodeError:
+        return None
+    commit = (info.get("vcs_info") or {}).get("commit_id") if isinstance(info, dict) else None
+    return commit if isinstance(commit, str) and commit else None
+
+
 def _arbiter_git_source(source: str) -> str:
     """What `git subtree pull` fetches from: a pip `git+URL` minus the prefix, a local
     checkout as its absolute path, anything else as given."""
     if source.startswith("git+"):
-        return source[4:]
+        return _split_git_ref(source)[0][4:]
     local = Path(source).expanduser()
     if local.is_dir():
         return str(local.resolve())
@@ -4919,6 +5022,12 @@ def run_arbiter_update(args: argparse.Namespace) -> int:
     recorded = info.get("arbiter") if isinstance(info, dict) else None
     recorded = recorded if isinstance(recorded, dict) else {}
     source = args.source or str(recorded.get("source") or "") or ARBITER_DEFAULT_SOURCE
+    ref = getattr(args, "ref", None)
+    if ref:
+        if not source.startswith("git+"):
+            print(f"--ref needs a git+ source to pin; {source} is not one (pass --source git+URL)", file=sys.stderr)
+            return 1
+        source = arbiter_source_at(source, ref)
     dry_run = args.dry_run
     verb = "would " if dry_run else ""
     status = 0
@@ -4932,13 +5041,15 @@ def run_arbiter_update(args: argparse.Namespace) -> int:
     if args.skip_pip:
         print("- pip: skipped (--skip-pip)")
     else:
-        command = _arbiter_pip_command(source) + ["--upgrade"]
-        print(f"- pip: {verb}run {' '.join(command)}")
-        if not dry_run:
+        for command in _arbiter_pip_commands(source, upgrade=True):
+            print(f"- pip: {verb}run {' '.join(command)}")
+            if dry_run:
+                continue
             code, tail = _arbiter_run(command, target_root, 1800)
             if code != 0:
                 print(f"  pip failed (exit {code}):\n{tail}", file=sys.stderr)
                 status = 1
+                break
 
     rulepack_path = target_root / ".ai" / "rules" / "completion-workflow.json"
     if args.keep_rule:
@@ -4986,15 +5097,50 @@ def run_arbiter_update(args: argparse.Namespace) -> int:
     else:
         print("- subtree arbiter/: not vendored here, skipped")
 
+    if ref and not dry_run and not args.skip_pip and status == 0:
+        # A branch or tag name is frozen to the commit pip actually installed.
+        resolved = installed_arbiter_commit()
+        if resolved and resolved != ref:
+            print(f"- ref {ref} resolved to {resolved}")
+            source = arbiter_source_at(source, resolved)
     if dry_run:
         print(f"- {OMNI_VERSION_FILE}: would re-record the installed Arbiter version and its source")
     else:
         record_arbiter_version(target_root, source)
+    if ref and status == 0:
+        status = _move_template_arbiter_pin(target_root, _split_git_ref(source)[1] or ref, dry_run) or status
 
     print("")
     print("Next: run `omni arbiter baseline --refresh` after the gate is green, so the baseline")
     print("matches what the upgraded Arbiter reports; `omni doctor` confirms the versions agree.")
     return status
+
+
+_PIN_LINE = re.compile(r'^ARBITER_PINNED_COMMIT = "([^"]*)"$', re.M)
+
+
+def _move_template_arbiter_pin(target_root: Path, commit: str, dry_run: bool) -> int:
+    """In the workspace template itself (a make_ai.py that defines the pin and no
+    .ai/omni-version.json, which only adopters have), rewrite ARBITER_PINNED_COMMIT,
+    so new installs and CI take the same commit. An adopter's copy of make_ai.py is
+    left alone: its pin is the recorded source, and `omni update` owns the file."""
+    script = target_root / "make_ai.py"
+    if (target_root / OMNI_VERSION_FILE).is_file() or not script.is_file():
+        return 0
+    text = script.read_text(encoding="utf-8")
+    found = _PIN_LINE.search(text)
+    if found is None:
+        return 0
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        print(f"- make_ai.py: not pinned, {commit} is not a full commit id (install it, so pip resolves it, or pass the 40-character id)", file=sys.stderr)
+        return 1
+    if found.group(1) == commit:
+        print(f"- make_ai.py: ARBITER_PINNED_COMMIT already {commit}")
+        return 0
+    print(f"- make_ai.py: {'would move' if dry_run else 'moved'} ARBITER_PINNED_COMMIT {found.group(1)[:12]} -> {commit[:12]} (CI and new installs follow it)")
+    if not dry_run:
+        script.write_text(text[:found.start(1)] + commit + text[found.end(1):], encoding="utf-8", newline="")
+    return 0
 
 
 def _omni_cli_argv() -> list[str]:
@@ -5060,10 +5206,13 @@ def run_arbiter_sync(args: argparse.Namespace) -> int:
         # The record names the upstream, never the subtree path, so the next sync knows where to pull from.
         record_source = source if source.startswith(("git+", "http://", "https://", "ssh://", "git@")) else ARBITER_DEFAULT_SOURCE
     else:
-        steps.append({
-            "name": "pip upgrade", "argv": _arbiter_pip_command(source) + ["--upgrade"], "timeout": 1800,
-            "advice": "Fix the install error above, or pass --source with the checkout or URL to install from, then rerun `omni arbiter sync`.",
-        })
+        commands = _arbiter_pip_commands(source, upgrade=True)
+        for number, command in enumerate(commands, 1):
+            steps.append({
+                "name": "pip upgrade" if len(commands) == 1 else f"pip install ({number}/{len(commands)})",
+                "argv": command, "timeout": 1800,
+                "advice": "Fix the install error above, or pass --source with the checkout or URL to install from, then rerun `omni arbiter sync`.",
+            })
         record_source = source
     steps.append({"name": "record version", "call": lambda: record_arbiter_version(target_root, record_source) or 0,
                   "describe": f"re-record the installed Arbiter version and its source in {OMNI_VERSION_FILE}"})
@@ -7403,6 +7552,9 @@ def build_parser() -> argparse.ArgumentParser:
     arbiter_update_parser.add_argument("--target", default=".", help="Project root (default: current directory).")
     arbiter_update_parser.add_argument("--source", default=None,
                                        help=f"Local checkout, git+https URL or pip spec (default: the source recorded at install, else {ARBITER_DEFAULT_SOURCE}).")
+    arbiter_update_parser.add_argument("--ref", default=None,
+                                       help="Pin Arbiter to this commit (or tag/branch, frozen to the commit pip installs): "
+                                            "reinstall at it, record it, and in the template itself move ARBITER_PINNED_COMMIT.")
     arbiter_update_parser.add_argument("--keep-rule", action="store_true", help="Leave the completion.arbiter_gate rule as it is.")
     arbiter_update_parser.add_argument("--squash", action="store_true", help="Pull the vendored arbiter/ subtree with --squash (only for a history that was squashed).")
     arbiter_update_parser.add_argument("--force", action="store_true", help="Pull the subtree even when --squash disagrees with how arbiter/ was added.")

@@ -1,6 +1,18 @@
 # Changelog
 ## 2026-12-17
 ### Changed
+- `REQ-067` | Integration | One Arbiter pin; `omni arbiter update --ref` moves it; installs include the parser.
+  - `ARBITER_PINNED_COMMIT` in `make_ai.py` is the only pin. `omni arbiter install`, `sync` and `update`
+    default to it, and every CI job reads it from `make_ai.py` (the commit in `ci.yml` is gone).
+  - `omni arbiter update --ref <commit>` reinstalls at the commit, records it, and in the template itself
+    rewrites the pin; a branch or tag is frozen to the commit pip installed.
+  - pip keeps an installed `arbiter-eval` of the same version even when its commit differs (pip 26.3:
+    `--upgrade` from bce5e47 to 5dd81e3 left bce5e47), so a commit move is a `--force-reinstall --no-deps`
+    run followed by a normal install.
+  - Installs use `arbiter-eval[mcp,ast]`: without `ast` most of Arbiter's rule packs skip. `omni doctor`
+    warns when `arbiter probes` reports probes skipped for a missing `tree_sitter_language_pack`.
+  - The pin moves from bce5e47 to 5dd81e3 (Arbiter PR #34): with the `ast` extra, bce5e47 pulls
+    `tree-sitter-language-pack` 2.2.0, which removed `download()`.
 - `REQ-066` | Integration | Arbiter is a pinned package, not a vendored copy.
   - `arbiter/` is removed. CI installs `arbiter-eval[mcp]` from `ARBITER_SOURCE` in
     `.github/workflows/ci.yml`, pinned to Arbiter main `bce5e474a378d27579ba92251e9baf5c910c332f`

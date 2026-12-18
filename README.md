@@ -441,8 +441,9 @@ Bring it in with the adoption, or add it to a repository adopted earlier:
 cd ../your-project && ./omni arbiter install --source ../arbiter               # already adopted
 ```
 
-It installs the `arbiter-eval[mcp]` package (editable from a checkout, or
-from the git URL) and writes the wiring, each piece skipped when it already
+It installs the `arbiter-eval[mcp,ast]` package (editable from a checkout, or
+from the git URL, by default at the pinned commit below; `ast` is the parser
+most of Arbiter's rule packs need) and writes the wiring, each piece skipped when it already
 exists: an `arbiter` server in `.mcp.json`, the `completion.arbiter_gate`
 command rule, a starter `arbiter.yaml` (fail on critical, fail on new high),
 `arbiter-out/` and `.arbiter/cache.json` in `.gitignore` (a committed report
@@ -485,17 +486,23 @@ three clear with `omni arbiter baseline --refresh`.
 
 Arbiter is edited only in its own repository,
 https://github.com/paukennick/arbiter. This repository installs it as a
-package pinned to one commit (`ARBITER_SOURCE` in `.github/workflows/ci.yml`,
-REQ-066); it vendored a copy under `arbiter/` from 2026-10-09 to 2026-12-17.
+package pinned to one commit, `ARBITER_PINNED_COMMIT` in `make_ai.py`
+(REQ-066, REQ-067). `omni arbiter install`, `sync` and `update` install that
+commit by default, and CI reads the same constant, so there is one pin. It
+vendored a copy under `arbiter/` from 2026-10-09 to 2026-12-17.
 
 ```bash
-python -m pip install "arbiter-eval[mcp] @ git+https://github.com/paukennick/arbiter@<commit>"
+./omni arbiter update --ref <commit>   # reinstall at <commit>, record it, move the pin
+./omni doctor                          # warns if the installed Arbiter lacks its parser
 ```
 
 `omni gate` runs `arbiter gate . --changed` over this repository and
 `.mcp.json` registers both the `arbiter` and `omni` servers. To take a newer
-Arbiter, land the change upstream, bump the commit in `ARBITER_SOURCE`, and
-reinstall. Subtree mode (`arbiter/pyproject.toml` present) is still supported
+Arbiter, land the change upstream, then run `./omni arbiter update --ref
+<commit>` and commit the moved pin. A branch or tag name is frozen to the
+commit pip installed. pip keeps an installed `arbiter-eval` of the same version
+even when its commit differs, so a move between commits force-reinstalls the
+package without dependencies, then installs it normally. Subtree mode (`arbiter/pyproject.toml` present) is still supported
 for adopters who want a copy in their own tree.
 
 Arbiter is a separate Apache-2.0 work (since 2026-10-21) with its own
