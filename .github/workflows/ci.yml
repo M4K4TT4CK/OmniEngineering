@@ -19,7 +19,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # macos-15-intel, not macos-latest: on 2026-12-18 every Apple Silicon label (macos-latest,
+        # -14, -15, -26) sat in GitHub's queue until cancelled ("not acquired by Runner of type
+        # hosted ... capacity constraints ... macOS arm64"), three runs in a row, while
+        # macos-15-intel got a machine in seconds. GitHub retires its Intel macOS images in 2027;
+        # move back to an arm64 label when its queue clears.
+        os: [ubuntu-latest, macos-15-intel, windows-latest]
         python-version: ["3.10", "3.12"]
     runs-on: ${{ matrix.os }}
     steps:

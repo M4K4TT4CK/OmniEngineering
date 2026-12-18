@@ -366,7 +366,7 @@ visible in the Security tab without failing the check.
 
 | Job | Proves |
 |---|---|
-| Tests, doctor & gate (3 OS × Python 3.10/3.12) | the workspace tooling on every platform; on Python 3.11+ the Arbiter commit pinned in `make_ai.py` is installed with its `mcp` and `ast` extras, doctor starts both MCP servers for real and the gate runs `arbiter gate`; the SARIF is uploaded. On 3.10, which Arbiter does not support, doctor and gate are skipped with a note |
+| Tests, doctor & gate (Linux, macOS Intel, Windows × Python 3.10/3.12) | the workspace tooling on every platform; on Python 3.11+ the Arbiter commit pinned in `make_ai.py` is installed with its `mcp` and `ast` extras, doctor starts both MCP servers for real and the gate runs `arbiter gate`; the SARIF is uploaded. On 3.10, which Arbiter does not support, doctor and gate are skipped with a note |
 | Adopt loop | `omni adopt --with-arbiter "$ARBITER_SOURCE"` into a temp directory, commit, plant `verify=False`, `omni gate` fails naming `completion.arbiter_gate` alone while the required `completion.tests` runs and passes with no suite registered, fix it, `omni gate` passes with the tests rule run again: the seam works end to end, not just each half |
 | Optional graph extra | the five-layer graph builds and the viewer renders |
 | Graph viewer in headless Chromium | the rendered viewer is driven in a real browser: Findings tab, search, detail panel, the trace to a requirement and to a failure, the severity colour mode, no console errors |

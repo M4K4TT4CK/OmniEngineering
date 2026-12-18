@@ -19,6 +19,8 @@
     (section 8), and the move procedure and command table (section 9).
     `README.md`, `CONTRIBUTING.md`, `design/cli-design.md` and `.ai/context-brief.md` say the same;
     `.ai/project-map.md` is regenerated without the vendored tree.
+  - CI's macOS cells run on `macos-15-intel`: every Apple Silicon label sat in GitHub's queue until
+    cancelled on 2026-12-18 (three runs), while the Intel label got a machine in seconds.
 - `REQ-066` | Integration | Arbiter is a pinned package, not a vendored copy.
   - `arbiter/` is removed. CI installs `arbiter-eval[mcp]` from `ARBITER_SOURCE` in
     `.github/workflows/ci.yml`, pinned to Arbiter main `bce5e474a378d27579ba92251e9baf5c910c332f`

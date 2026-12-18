@@ -2217,7 +2217,8 @@
       "risk_notes": [
         "2026-12-18: pin moved to 37d88510673b182a9113db16cd22be00f791cfcb (Arbiter main after PR 34, identical tree to its tested head 5dd81e3) with omni arbiter update --ref; local install skipped because a running arbiter mcp server locks arbiter.exe, so CI is the install check",
         "pip behaviour checked with pip 26.3.1 on Python 3.11 (upgrade alone kept bce5e47; the two-step move reached 5dd81e3 and tree-sitter-language-pack 1.25.2)",
-        "No merge-on-green-CI rule: main requires a pull request but no status checks, and the repository owner (M4K4TT4CK) controls that; the docs describe the CI a pin move runs without claiming it gates the merge"
+        "No merge-on-green-CI rule: main requires a pull request but no status checks, and the repository owner (M4K4TT4CK) controls that; the docs describe the CI a pin move runs without claiming it gates the merge",
+        "CI macOS cells moved to macos-15-intel on 2026-12-18 because GitHub's arm64 macOS pool did not assign runners (job annotation: not acquired by Runner of type hosted, capacity constraints); GitHub retires Intel macOS images in 2027, so move back to an arm64 label when that clears"
       ]
     }
   ]
