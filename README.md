@@ -157,8 +157,8 @@ analyzers, a scorecard that refuses to grade what it did not inspect). Since
   summary and SARIF in code scanning, with the gate's exit code as the verdict.
 
 Three ways to have it: installed beside an adopted workspace
-(`./omni adopt --with-arbiter` or `./omni arbiter install`; this repository
-does this, pinned to one Arbiter commit), vendored as a subtree under
+(`./omni adopt --with-arbiter` or `./omni arbiter install`, at the Arbiter
+commit this workspace pins; this repository does this), vendored as a subtree under
 `arbiter/` with its own workspace, recognised by the gate and doctor, or Arbiter governing itself with this workspace at its own root. Keep the
 two level with `./omni arbiter sync` (subtree pull or pip upgrade, reinstall,
 version record, baseline refresh, doctor, stopping at the first failing step)
@@ -484,26 +484,30 @@ three clear with `omni arbiter baseline --refresh`.
 
 ### Arbiter as a pinned package
 
-Arbiter is edited only in its own repository,
-https://github.com/paukennick/arbiter. This repository installs it as a
-package pinned to one commit, `ARBITER_PINNED_COMMIT` in `make_ai.py`
-(REQ-066, REQ-067). `omni arbiter install`, `sync` and `update` install that
-commit by default, and CI reads the same constant, so there is one pin. It
-vendored a copy under `arbiter/` from 2026-10-09 to 2026-12-17.
+**Where Arbiter comes from.** Arbiter's own repository,
+https://github.com/paukennick/arbiter, is the source of truth: its code is
+changed and merged there, under its own CI. This repository holds no Arbiter
+code. It holds the integration (the `omni arbiter` commands, the gate rule,
+the MCP entry, doctor checks, the graph's findings layer) and a pin: one line
+in `make_ai.py`, `ARBITER_PINNED_COMMIT`, naming the Arbiter commit to install.
+`omni arbiter install`, `sync` and `update` install that commit by default, and
+CI reads the same constant (REQ-066, REQ-067). This repository vendored a copy
+under `arbiter/` from 2026-10-09 to 2026-12-17.
+
+**Omni takes a newer Arbiter only after its CI passes against it.** The pin
+moves in a pull request, which merges only when every CI job is green with the
+new commit installed:
 
 ```bash
-./omni arbiter update --ref <commit>   # reinstall at <commit>, record it, move the pin
-./omni doctor                          # warns if the installed Arbiter lacks its parser
+./omni arbiter update --ref <commit>   # on a branch: reinstall at <commit>, record it, move the pin
+./omni gate                            # then commit the pin change, push, open a PR; merge on green CI
+./omni doctor                          # warns if the installed Arbiter differs from the record or lacks its parser
 ```
 
-`omni gate` runs `arbiter gate . --changed` over this repository and
-`.mcp.json` registers both the `arbiter` and `omni` servers. To take a newer
-Arbiter, land the change upstream, then run `./omni arbiter update --ref
-<commit>` and commit the moved pin. A branch or tag name is frozen to the
-commit pip installed. pip keeps an installed `arbiter-eval` of the same version
-even when its commit differs, so a move between commits force-reinstalls the
-package without dependencies, then installs it normally. Subtree mode (`arbiter/pyproject.toml` present) is still supported
-for adopters who want a copy in their own tree.
+The steps, the commands and the CI jobs a pin move must pass are in
+[docs/arbiter-integration.md](docs/arbiter-integration.md) ("Where Arbiter
+comes from", sections 8 and 9). Subtree mode (`arbiter/pyproject.toml`
+present) is still supported for adopters who want a copy in their own tree.
 
 Arbiter is a separate Apache-2.0 work (since 2026-10-21) with its own
 `LICENSE`, `NOTICE` and `NOTICE.md` in its repository; `NOTICE` and

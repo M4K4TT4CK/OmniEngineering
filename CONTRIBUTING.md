@@ -36,9 +36,11 @@ Useful contributions include:
   `./omni doctor` and `./omni gate`. The gate wants a requirement
   (`./omni requirement add`) and a `CHANGELOG.md` entry that cites it.
 - Arbiter is a separately licensed project installed as a package, not part of
-  this repository: send Arbiter changes to https://github.com/paukennick/arbiter,
-  then move the pin with `./omni arbiter update --ref <commit>` (it rewrites
-  `ARBITER_PINNED_COMMIT` in `make_ai.py`, which CI and new installs read).
+  this repository. Send Arbiter changes to https://github.com/paukennick/arbiter.
+  To take a newer Arbiter here, run `./omni arbiter update --ref <commit>` on a
+  branch (it moves `ARBITER_PINNED_COMMIT` in `make_ai.py`), open a pull
+  request, and merge it only when every CI job is green with that commit
+  installed. Never change the pin with a direct commit to `main`.
 
 ## Forks And Naming
 

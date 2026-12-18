@@ -2186,7 +2186,10 @@
         "README.md",
         "CONTRIBUTING.md",
         "docs/arbiter-integration.md",
-        "CHANGELOG.md"
+        "CHANGELOG.md",
+        "design/cli-design.md",
+        ".ai/context-brief.md",
+        ".ai/project-map.md"
       ],
       "acceptance_criteria": [
         "ARBITER_DEFAULT_SOURCE is git+ARBITER_REPO_URL@ARBITER_PINNED_COMMIT and ci.yml names no commit of its own",
@@ -2195,7 +2198,8 @@
         "installs use arbiter-eval[mcp",
         "ast]",
         "doctor warns naming the probes skipped for tree_sitter_language_pack",
-        "omni gate passes"
+        "omni gate passes",
+        "docs/arbiter-integration.md, README.md, CONTRIBUTING.md, design/cli-design.md and .ai/context-brief.md say Arbiter's repository is the source of truth, the pin moves only in a pull request that merges on green CI, and list the omni arbiter commands"
       ],
       "validation_required": [
         "python -m unittest discover -s tests",
@@ -2203,10 +2207,12 @@
         "omni doctor"
       ],
       "documentation_required": [
-        "README.md",
+        ".ai/context-brief.md",
+        "CHANGELOG.md",
         "CONTRIBUTING.md",
-        "docs/arbiter-integration.md",
-        "CHANGELOG.md"
+        "README.md",
+        "design/cli-design.md",
+        "docs/arbiter-integration.md"
       ],
       "risk_notes": [
         "The pin is Arbiter PR 34's head 5dd81e3 until that PR merges; then run omni arbiter update --ref <merge commit>",

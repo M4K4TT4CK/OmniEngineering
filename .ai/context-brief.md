@@ -68,3 +68,9 @@ Read the integration handbook once: `docs/arbiter-integration.md` in the OmniEng
 repository (https://github.com/M4K4TT4CK/OmniEngineering/blob/main/docs/arbiter-integration.md;
 an adopted workspace carries no copy). It says how `omni gate` runs `arbiter gate`, how
 findings reach the ledger and the graph, and which switches turn each piece off.
+
+Arbiter's code lives only in its own repository (https://github.com/paukennick/arbiter):
+fix Arbiter there, never in this workspace. Here, the Arbiter version is one pinned commit
+(`ARBITER_PINNED_COMMIT` in the template's `make_ai.py`, or `arbiter.source` in
+`.ai/omni-version.json`). Move it only with `omni arbiter update --ref <commit>` on a
+branch, and merge only after CI passes with that commit installed.

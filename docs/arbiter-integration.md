@@ -38,16 +38,47 @@ through.
    with the root's. Suppress `arbiter/**` in the root `arbiter.yaml` (passed with
    `--config`), because the subtree gates itself.
 
-   This repository installs Arbiter as a package instead, pinned to one commit
-   of its own repository: `ARBITER_PINNED_COMMIT` in `make_ai.py`, which
-   install, sync, update and CI all read (REQ-067). Arbiter is edited only in
-   its own repository, and `omni arbiter update --ref <commit>` moves the pin
-   (section 9).
+   This repository does not vendor Arbiter; it installs it the first way.
+   See "Where Arbiter comes from" below.
 3. **Arbiter governing itself.** The Arbiter repository carries the
    OmniEngineering workspace at its root and wires its own gate into
    `omni gate`, so every Arbiter change is both governed and self-scanned.
    Its requirements use the `ARB-###` prefix so they never collide with this
    repository's `REQ-###` when the two registries sit in one tree.
+
+### Where Arbiter comes from
+
+**The Arbiter repository is the source of truth.**
+https://github.com/paukennick/arbiter holds all of Arbiter's code, tests,
+requirements (`ARB-###`) and failure ledger. Arbiter is changed, reviewed and
+merged there, under its own CI. This repository holds no Arbiter code.
+
+**Omni holds two things: the integration and a pin.**
+
+- *The integration* is Omni's own code: `omni arbiter install`, `update`,
+  `sync` and `baseline`, the `completion.arbiter_gate` rule, the `arbiter` MCP
+  server entry, the starter `arbiter.yaml`, the doctor checks, and the graph's
+  findings layer. Changes to these are Omni changes, made here.
+- *The pin* is one line in `make_ai.py`: `ARBITER_PINNED_COMMIT`, the Arbiter
+  commit this workspace installs. `ARBITER_DEFAULT_SOURCE` is the repository at
+  that commit. `omni arbiter install`, `sync` and `update` install it by
+  default, and every CI job reads it from the same constant, so a plain
+  install gets exactly the Arbiter CI tested (REQ-067). It works like a
+  version line in a requirements file: it names Arbiter, it does not copy it.
+
+**Omni takes a newer Arbiter only after its CI passes against it.** The pin
+moves in a pull request, never by a direct commit to `main`, and the pull
+request merges only when every CI job in section 8 is green with the new
+commit installed. A plain install never takes Arbiter's latest `main`
+unreviewed: that is how an unbounded dependency in Arbiter (FAIL-162 there)
+would otherwise reach every adopter the day it was released. The steps are in
+section 9, "Moving to a newer Arbiter".
+
+**Adopters** get the same pin: `omni adopt --with-arbiter` and `omni arbiter
+install` install the commit this workspace's `make_ai.py` names, record it in
+their `.ai/omni-version.json`, and `omni arbiter update --ref` moves their
+record. `omni update` brings a newer template, and with it a newer default
+pin, through the same 3-way merge as every other template file.
 
 ## 3. What the wiring writes
 
@@ -346,7 +377,53 @@ Arbiter's own suite, integrity and mutation tools run in Arbiter's repository,
 not here: its `pr-check` runs them with the analyzers, `omni doctor`, `omni gate` and a self-scan with `--github` and
 `--no-cache`.
 
+A pull request that moves the Arbiter pin must pass every job above with the
+new commit installed: the unit tests on all six platform cells, doctor
+(including the parser check) and the real `arbiter gate` on the 3.12 cells,
+the adopt loop, the graph extra and the viewer. Each job prints the pin it
+read (`ARBITER_SPEC=...`), so the log shows which Arbiter was tested. Arbiter's
+own suite, integrity and mutation checks are not repeated here: the pinned
+commit should be one Arbiter's own `pr-check` passed on.
+
 ## 9. Keeping the two level
+
+### Moving to a newer Arbiter
+
+1. Land the change in the Arbiter repository, under its own pull request and
+   CI. Note the commit on Arbiter's `main` that contains it.
+2. In this repository, on a branch:
+   `./omni arbiter update --ref <commit>`. It reinstalls Arbiter at that
+   commit, refreshes the gate rule, re-records the version, and rewrites
+   `ARBITER_PINNED_COMMIT` in `make_ai.py`. A branch or tag name is frozen to
+   the commit pip installed; `--dry-run` prints every step first.
+3. Run `./omni gate`, then `./omni arbiter baseline --refresh` if the newer
+   Arbiter reports findings the baseline should accept as known.
+4. Commit the one-line pin change (with a requirement and a `CHANGELOG.md`
+   entry, as for any change), push, and open a pull request.
+5. Merge only when every CI job is green (section 8).
+
+pip keeps an installed `arbiter-eval` whose version matches even when its
+commit differs, so `--upgrade` alone would leave the old commit in place. When
+the wanted commit is not the installed one, install, update and sync run a
+`--force-reinstall --no-deps` pass, then a normal install that applies any
+changed dependency bounds (REQ-067).
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `./omni arbiter install [--source SRC]` | installs `arbiter-eval[mcp,ast]` (default: the pinned commit) and writes the wiring in section 3; `--skip-pip` writes the wiring only |
+| `./omni adopt --with-arbiter [SRC]` | the same, while adopting a project |
+| `./omni arbiter update --ref <commit>` | moves to another Arbiter commit and moves the pin (above) |
+| `./omni arbiter update [--source SRC]` | reinstalls from the recorded source, refreshes the gate rule, re-records the version |
+| `./omni arbiter sync` | reinstall, record, baseline and doctor in one sequence (below) |
+| `./omni arbiter baseline [--refresh]` | cuts or re-cuts `.arbiter/baseline.json` from a full offline scan |
+| `./omni doctor` | warns when the installed Arbiter differs from the recorded one, or lacks its parser (`ast` extra: without it the language rule packs skip and the gate reads little beyond secrets and supply chain) |
+
+Every install command installs into the interpreter running `omni`. Run it
+with the Python whose `arbiter` is on PATH.
+
+### Levelling in one go
 
 One command does it: `./omni arbiter sync` (REQ-049). It runs the steps that
 used to be done by hand, in order, printing each before it runs, and stops at
