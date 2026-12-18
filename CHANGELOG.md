@@ -1,4 +1,14 @@
 # Changelog
+## 2026-12-18
+### Changed
+- `REQ-067` | Docs | README brought level with the pinned-package integration.
+  - "Arbiter: an evaluator" says this repository installs Arbiter as a pinned package and keeps
+    no copy; `sync` is described as a reinstall at the recorded commit (or a subtree pull).
+  - "Keeping Arbiter level" lists `omni arbiter update --ref`, says `update` reinstalls rather
+    than `pip --upgrade`, and explains the two-run `--force-reinstall --no-deps` install.
+  - The doctor list no longer calls `arbiter/` a subtree "here"; Command Reference states that
+    `omni` and Arbiter run on Linux, macOS and Windows, names the CI runners, and says doctor
+    and the gate run on Python 3.12 only (Arbiter's gate needs 3.11+).
 ## 2026-12-17
 ### Changed
 - `REQ-067` | Integration | One Arbiter pin; `omni arbiter update --ref` moves it; installs include the parser.
