@@ -14,8 +14,8 @@
   - The pin moves from bce5e47 to 5dd81e3 (Arbiter PR #34): with the `ast` extra, bce5e47 pulls
     `tree-sitter-language-pack` 2.2.0, which removed `download()`.
   - Docs: `docs/arbiter-integration.md` gains "Where Arbiter comes from" (Arbiter's repository is the
-    source of truth; Omni holds the integration and a pin), the rule that a pin move merges only on green
-    CI with the CI jobs it must pass (section 8), and the move procedure and command table (section 9).
+    source of truth; Omni holds the integration and a pin), the CI jobs that run against a pin move
+    (section 8), and the move procedure and command table (section 9).
     `README.md`, `CONTRIBUTING.md`, `design/cli-design.md` and `.ai/context-brief.md` say the same;
     `.ai/project-map.md` is regenerated without the vendored tree.
 - `REQ-066` | Integration | Arbiter is a pinned package, not a vendored copy.

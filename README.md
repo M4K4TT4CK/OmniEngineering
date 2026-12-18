@@ -494,17 +494,15 @@ in `make_ai.py`, `ARBITER_PINNED_COMMIT`, naming the Arbiter commit to install.
 CI reads the same constant (REQ-066, REQ-067). This repository vendored a copy
 under `arbiter/` from 2026-10-09 to 2026-12-17.
 
-**Omni takes a newer Arbiter only after its CI passes against it.** The pin
-moves in a pull request, which merges only when every CI job is green with the
-new commit installed:
+**Moving to a newer Arbiter** is one command on a branch, then a pull request:
 
 ```bash
 ./omni arbiter update --ref <commit>   # on a branch: reinstall at <commit>, record it, move the pin
-./omni gate                            # then commit the pin change, push, open a PR; merge on green CI
+./omni gate                            # then commit the pin change, push, open a PR
 ./omni doctor                          # warns if the installed Arbiter differs from the record or lacks its parser
 ```
 
-The steps, the commands and the CI jobs a pin move must pass are in
+The steps, the commands and the CI jobs that test the pinned commit are in
 [docs/arbiter-integration.md](docs/arbiter-integration.md) ("Where Arbiter
 comes from", sections 8 and 9). Subtree mode (`arbiter/pyproject.toml`
 present) is still supported for adopters who want a copy in their own tree.

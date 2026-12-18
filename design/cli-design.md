@@ -36,7 +36,7 @@ Both delegate to `make_ai.py`.
 | `omni requirement update <ID>` | Change status/title/description or append a risk note. |
 | `omni requirement complete <ID>` | Mark a requirement completed. |
 | `omni arbiter install` | Install Arbiter (`arbiter-eval[mcp,ast]`; by default the commit `ARBITER_PINNED_COMMIT` in `make_ai.py` names, or `--source` a checkout or git URL) and wire it in: `.mcp.json`, the `completion.arbiter_gate` command rule, a starter `arbiter.yaml`. `omni adopt --with-arbiter` does the same during adoption. |
-| `omni arbiter update [--ref <commit>]` | Reinstall Arbiter from the recorded source, refresh the gate rule, re-record the version. `--ref` moves to that commit and moves the pin (in the template, `ARBITER_PINNED_COMMIT`); the change merges only on green CI. |
+| `omni arbiter update [--ref <commit>]` | Reinstall Arbiter from the recorded source, refresh the gate rule, re-record the version. `--ref` moves to that commit and moves the pin (in the template, `ARBITER_PINNED_COMMIT`). |
 | `omni arbiter sync` | Reinstall, re-record, refresh the baseline and run doctor in one sequence, stopping at the first failing step. |
 | `omni arbiter baseline [--refresh]` | Cut or re-cut `.arbiter/baseline.json` from a full offline scan, so the gate reports only findings new since it. |
 | `omni requirement archive` | Move older completed and all withdrawn requirements to `requirements-archive.json`; `--id` names specific terminal entries and refuses live work. |

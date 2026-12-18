@@ -38,9 +38,8 @@ Useful contributions include:
 - Arbiter is a separately licensed project installed as a package, not part of
   this repository. Send Arbiter changes to https://github.com/paukennick/arbiter.
   To take a newer Arbiter here, run `./omni arbiter update --ref <commit>` on a
-  branch (it moves `ARBITER_PINNED_COMMIT` in `make_ai.py`), open a pull
-  request, and merge it only when every CI job is green with that commit
-  installed. Never change the pin with a direct commit to `main`.
+  branch (it moves `ARBITER_PINNED_COMMIT` in `make_ai.py`) and open a pull
+  request.
 
 ## Forks And Naming
 

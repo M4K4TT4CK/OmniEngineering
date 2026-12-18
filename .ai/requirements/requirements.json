@@ -2199,7 +2199,7 @@
         "ast]",
         "doctor warns naming the probes skipped for tree_sitter_language_pack",
         "omni gate passes",
-        "docs/arbiter-integration.md, README.md, CONTRIBUTING.md, design/cli-design.md and .ai/context-brief.md say Arbiter's repository is the source of truth, the pin moves only in a pull request that merges on green CI, and list the omni arbiter commands"
+        "docs/arbiter-integration.md, README.md, CONTRIBUTING.md, design/cli-design.md and .ai/context-brief.md say Arbiter's repository is the source of truth, the pin moves in a pull request whose CI runs against the new commit, and list the omni arbiter commands"
       ],
       "validation_required": [
         "python -m unittest discover -s tests",
@@ -2216,7 +2216,8 @@
       ],
       "risk_notes": [
         "The pin is Arbiter PR 34's head 5dd81e3 until that PR merges; then run omni arbiter update --ref <merge commit>",
-        "pip behaviour checked with pip 26.3.1 on Python 3.11 (upgrade alone kept bce5e47; the two-step move reached 5dd81e3 and tree-sitter-language-pack 1.25.2)"
+        "pip behaviour checked with pip 26.3.1 on Python 3.11 (upgrade alone kept bce5e47; the two-step move reached 5dd81e3 and tree-sitter-language-pack 1.25.2)",
+        "No merge-on-green-CI rule: main requires a pull request but no status checks, and the repository owner (M4K4TT4CK) controls that; the docs describe the CI a pin move runs without claiming it gates the merge"
       ]
     }
   ]

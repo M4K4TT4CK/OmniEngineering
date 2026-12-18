@@ -66,13 +66,11 @@ merged there, under its own CI. This repository holds no Arbiter code.
   install gets exactly the Arbiter CI tested (REQ-067). It works like a
   version line in a requirements file: it names Arbiter, it does not copy it.
 
-**Omni takes a newer Arbiter only after its CI passes against it.** The pin
-moves in a pull request, never by a direct commit to `main`, and the pull
-request merges only when every CI job in section 8 is green with the new
-commit installed. A plain install never takes Arbiter's latest `main`
-unreviewed: that is how an unbounded dependency in Arbiter (FAIL-162 there)
-would otherwise reach every adopter the day it was released. The steps are in
-section 9, "Moving to a newer Arbiter".
+**Why a pin.** A plain install never takes Arbiter's latest `main`: that is
+how an unbounded dependency in Arbiter (FAIL-162 there) would otherwise reach
+every adopter the day it was released. The pin moves in a pull request, whose
+CI runs against the new commit (section 8). The steps are in section 9,
+"Moving to a newer Arbiter".
 
 **Adopters** get the same pin: `omni adopt --with-arbiter` and `omni arbiter
 install` install the commit this workspace's `make_ai.py` names, record it in
@@ -377,8 +375,8 @@ Arbiter's own suite, integrity and mutation tools run in Arbiter's repository,
 not here: its `pr-check` runs them with the analyzers, `omni doctor`, `omni gate` and a self-scan with `--github` and
 `--no-cache`.
 
-A pull request that moves the Arbiter pin must pass every job above with the
-new commit installed: the unit tests on all six platform cells, doctor
+A pull request that moves the Arbiter pin runs every job above with the new
+commit installed: the unit tests on all six platform cells, doctor
 (including the parser check) and the real `arbiter gate` on the 3.12 cells,
 the adopt loop, the graph extra and the viewer. Each job prints the pin it
 read (`ARBITER_SPEC=...`), so the log shows which Arbiter was tested. Arbiter's
@@ -400,7 +398,7 @@ commit should be one Arbiter's own `pr-check` passed on.
    Arbiter reports findings the baseline should accept as known.
 4. Commit the one-line pin change (with a requirement and a `CHANGELOG.md`
    entry, as for any change), push, and open a pull request.
-5. Merge only when every CI job is green (section 8).
+5. Check the CI result on the pull request (section 8) before merging.
 
 pip keeps an installed `arbiter-eval` whose version matches even when its
 commit differs, so `--upgrade` alone would leave the old commit in place. When
