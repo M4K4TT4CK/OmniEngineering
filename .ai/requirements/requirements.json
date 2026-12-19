@@ -2314,6 +2314,43 @@
         "No merge-on-green-CI rule: main requires a pull request but no status checks, and the repository owner (M4K4TT4CK) controls that; the docs describe the CI a pin move runs without claiming it gates the merge",
         "CI macOS cells moved to macos-15-intel on 2026-12-18 because GitHub's arm64 macOS pool did not assign runners (job annotation: not acquired by Runner of type hosted, capacity constraints); GitHub retires Intel macOS images in 2027, so move back to an arm64 label when that clears"
       ]
+    },
+    {
+      "id": "REQ-068",
+      "category": "Integration",
+      "title": "omni update moves an adopter's Arbiter to the template pin",
+      "description": "An adopter whose Arbiter was recorded from Arbiter's own repository at another commit (or none) follows the pin the current template carries. omni arbiter update and sync with no --source or --ref reinstall at ARBITER_DEFAULT_SOURCE and re-record it; omni update, after writing the template, runs the new make_ai.py's arbiter update --keep-rule in a fresh process (the running process holds the old pin), skipped for --skip-arbiter, a dry run (prints the command), a vendored arbiter/ subtree, a fork or local checkout, or a conflicted make_ai.py; a failed reinstall prints the rerun command and does not fail the update. omni doctor warns when the recorded commit is not the pin. Latest means the newest pin Omni's CI checked, not Arbiter main; ./omni arbiter update --ref main takes unchecked main.",
+      "priority": "high",
+      "status": "completed",
+      "minimum_access_scope": [
+        "make_ai.py",
+        "tests/test_arbiter_follow_pin.py",
+        "README.md",
+        "docs/arbiter-integration.md",
+        "CHANGELOG.md"
+      ],
+      "acceptance_criteria": [
+        "arbiter update and sync follow the pin for an official-repository record and leave a fork; a local checkout and an explicit --source alone",
+        "omni update runs the new make_ai.py arbiter update --keep-rule and only prints it on a dry run",
+        "a vendored subtree; no record or a conflicted make_ai.py skips the reinstall",
+        "a failed reinstall names the rerun and the update still completes",
+        "doctor warns when the recorded commit lags the pin",
+        "omni gate passes"
+      ],
+      "validation_required": [
+        "python -m unittest discover -s tests",
+        "omni gate",
+        "omni doctor"
+      ],
+      "documentation_required": [
+        "README.md",
+        "docs/arbiter-integration.md",
+        "CHANGELOG.md"
+      ],
+      "risk_notes": [
+        "The omni update that first delivers this code runs the old code; so it does not reinstall that time. Doctor's warning tells the adopter to run omni arbiter update --keep-rule.",
+        "On Windows a running arbiter mcp server locks arbiter.exe and the reinstall fails (WinError 32); the update completes and prints the rerun command."
+      ]
     }
   ]
 }

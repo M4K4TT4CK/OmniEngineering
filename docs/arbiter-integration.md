@@ -424,10 +424,11 @@ changed dependency bounds (REQ-067).
 | `./omni arbiter install [--source SRC]` | installs `arbiter-eval[mcp,ast]` (default: the pinned commit) and writes the wiring in section 3; `--skip-pip` writes the wiring only |
 | `./omni adopt --with-arbiter [SRC]` | the same, while adopting a project |
 | `./omni arbiter update --ref <commit>` | moves to another Arbiter commit and moves the pin (above) |
-| `./omni arbiter update [--source SRC]` | reinstalls from the recorded source, refreshes the gate rule, re-records the version |
+| `./omni arbiter update [--source SRC]` | reinstalls from the recorded source (at the template pin when that is Arbiter's repository at another commit, REQ-068), refreshes the gate rule, re-records the version |
+| `./omni update --source <omni>` | after merging the template, runs the new `make_ai.py arbiter update --keep-rule`, so the adopter's Arbiter follows the new pin; `--skip-arbiter` turns it off; skipped for a fork, a local checkout, a vendored subtree or a conflicted `make_ai.py`; a failed reinstall prints the rerun command and the update still completes (REQ-068) |
 | `./omni arbiter sync` | reinstall, record, baseline and doctor in one sequence (below) |
 | `./omni arbiter baseline [--refresh]` | cuts or re-cuts `.arbiter/baseline.json` from a full offline scan |
-| `./omni doctor` | warns when the installed Arbiter differs from the recorded one, or lacks its parser (`ast` extra: without it the language rule packs skip and the gate reads little beyond secrets and supply chain) |
+| `./omni doctor` | warns when the recorded Arbiter commit is not the template pin (REQ-068), when the installed Arbiter differs from the recorded one, or when it lacks its parser (`ast` extra: without it the language rule packs skip and the gate reads little beyond secrets and supply chain) |
 
 Every install command installs into the interpreter running `omni`. Run it
 with the Python whose `arbiter` is on PATH.
@@ -441,7 +442,7 @@ prints the commands only.
 
 | Step | Subtree mode (`arbiter/pyproject.toml` present) | Pip mode |
 |---|---|---|
-| 1 | `git subtree pull --prefix=arbiter <source> <branch> -m "Pull Arbiter <branch> into arbiter/"` (`--squash` added when the history was pulled that way) | `python -m pip install --upgrade` from the recorded source; when that pins a commit the installed copy was not built from, a `--force-reinstall --no-deps` run then a normal install instead (pip would otherwise keep the old commit) |
+| 1 | `git subtree pull --prefix=arbiter <source> <branch> -m "Pull Arbiter <branch> into arbiter/"` (`--squash` added when the history was pulled that way) | `python -m pip install --upgrade` from the recorded source (the template pin instead when the record is Arbiter's repository at another commit, REQ-068); when that pins a commit the installed copy was not built from, a `--force-reinstall --no-deps` run then a normal install instead (pip would otherwise keep the old commit) |
 | 2 | `python -m pip install -e ./arbiter[mcp,ast]` | |
 | 3 | re-record the installed version and the source under `arbiter` in `.ai/omni-version.json` | the same |
 | 4 | `omni arbiter baseline` (`--refresh` when a baseline exists) unless `--skip-baseline` | the same |

@@ -156,12 +156,14 @@ analyzers, a scorecard that refuses to grade what it did not inspect). Since
 - **Pull requests see it too.** Inline annotations, the PR comment in the job
   summary and SARIF in code scanning, with the gate's exit code as the verdict.
 
-Three ways to have it: installed beside an adopted workspace
-(`./omni adopt --with-arbiter` or `./omni arbiter install`, at the Arbiter
-commit this workspace pins; this repository does this), vendored as a subtree under
-`arbiter/` with its own workspace, recognised by the gate and doctor, or Arbiter governing itself with this workspace at its own root. Keep the
-two level with `./omni arbiter sync` (subtree pull or pip upgrade, reinstall,
-version record, baseline refresh, doctor, stopping at the first failing step)
+Three ways to have it: installed as a pinned package beside an adopted
+workspace (`./omni adopt --with-arbiter` or `./omni arbiter install`, at the
+Arbiter commit this workspace pins; this repository does this, and keeps no
+copy of Arbiter's code), vendored as a subtree under `arbiter/` in an adopter's
+own tree, recognised by the gate and doctor, or Arbiter governing itself with
+this workspace at its own root. Keep the two level with `./omni arbiter sync`
+(reinstall at the recorded commit, or a subtree pull; version record, baseline
+refresh, doctor, stopping at the first failing step)
 and `./omni update` for the workspace template; `./omni arbiter baseline
 --refresh` alone re-cuts the baseline on a green gate.
 
@@ -491,7 +493,9 @@ code. It holds the integration (the `omni arbiter` commands, the gate rule,
 the MCP entry, doctor checks, the graph's findings layer) and a pin: one line
 in `make_ai.py`, `ARBITER_PINNED_COMMIT`, naming the Arbiter commit to install.
 `omni arbiter install`, `sync` and `update` install that commit by default, and
-CI reads the same constant (REQ-066, REQ-067). This repository vendored a copy
+CI reads the same constant (REQ-066, REQ-067). An adopted project follows the
+pin: when `omni update` brings a newer one, it reinstalls Arbiter at it
+(REQ-068, below). This repository vendored a copy
 under `arbiter/` from 2026-10-09 to 2026-12-17.
 
 **Moving to a newer Arbiter** is one command on a branch, then a pull request:
@@ -566,14 +570,32 @@ version and its source under `arbiter` in `.ai/omni-version.json`, next to the
 template ref (`omni update` keeps that key). `omni doctor` warns when the
 installed `arbiter` no longer matches the record, and `omni update` warns when
 your `completion.arbiter_gate` rule runs a different command than the current
-template; the rule is yours, so update never rewrites it. One command brings
-all of it level, and a narrower one does the package-and-rule part:
+template; the rule is yours, so update never rewrites it.
+
+**Taking a newer Arbiter (REQ-068).** "Latest" means the newest Arbiter commit
+OmniEngineering's CI has checked: the pin in the template. When Arbiter was
+installed from its own repository, `./omni update` reinstalls it at the pin the
+updated template carries, by running the new `make_ai.py`'s
+`arbiter update --keep-rule` (your gate rule is left alone). `--skip-arbiter`
+turns that off and `--dry-run` only prints it. A fork, a local checkout, a
+vendored `arbiter/` subtree or a conflicted `make_ai.py` is left alone, and a
+failed reinstall (on Windows, a running `arbiter mcp` server locks
+`arbiter.exe`) prints the command to rerun without failing the update.
+`omni arbiter update` and `sync` with no `--source` also move to the pin, and
+`omni doctor` warns while the recorded commit lags it, which is how the
+`omni update` that first delivers this change, still running the old code, is
+followed up. Arbiter `main` before Omni's CI has checked it is
+`./omni arbiter update --ref main`.
+
+One command brings all of it level, and a narrower one does the
+package-and-rule part:
 
 ```bash
 ./omni arbiter sync --dry-run       # prints the steps and their commands, runs nothing
-./omni arbiter sync                 # subtree pull (or pip --upgrade), pip install -e, the record, baseline, doctor
+./omni arbiter sync                 # reinstall at the recorded commit (or subtree pull + pip install -e), the record, baseline, doctor
 ./omni arbiter update --dry-run     # prints every command, writes nothing
-./omni arbiter update               # pip --upgrade, the rule, a vendored subtree, the record
+./omni arbiter update               # reinstall at the recorded commit, the rule, a vendored subtree, the record
+./omni arbiter update --ref <commit> # move to another Arbiter commit (and, in this repository, move the pin)
 ```
 
 `arbiter sync` runs the steps in order, prints each before it runs and stops
@@ -581,8 +603,12 @@ at the first non-zero exit naming the step and what to do (a subtree conflict:
 resolve it in `arbiter/`, commit, rerun); `--source`, `--branch`,
 `--skip-baseline` and `--dry-run` are its switches.
 
-It upgrades the package from the recorded source (or `--source`, with
-`--skip-pip` to leave pip alone), rewrites the rule's `validation` to the
+It reinstalls the package from the recorded source (or `--source`, with
+`--skip-pip` to leave pip alone; `--ref <commit>` pins a `git+` source to that
+commit). When the source names a commit the installed copy was not built from,
+that is two pip runs, `--force-reinstall --no-deps` then a normal install,
+because pip keeps an installed copy whose version number matches even when its
+commit differs (REQ-067). It rewrites the rule's `validation` to the
 template unless `--keep-rule`, and, when `arbiter/` is a vendored subtree (it
 carries `pyproject.toml` and `.ai/omni-version.json`), runs
 `git subtree pull --prefix arbiter <source> main` in the mode the subtree was
@@ -714,6 +740,13 @@ install the `omni` console script once from a checkout of this repository with
 `python3 -m pip install -e .`. Every command has `--help`; this table is the
 map.
 
+`omni` and Arbiter run on Linux, macOS and Windows. CI runs on all three
+(`ubuntu-latest`, `macos-15-intel`, `windows-latest`): the test suite on
+Python 3.10 and 3.12, and doctor and the gate against the pinned Arbiter commit
+on 3.12 only, since Arbiter's gate needs Python 3.11 or newer. The macOS jobs use
+GitHub's Intel runner because its Apple Silicon queue was not handing out
+machines on 2026-12-18 (REQ-067).
+
 | Command | What it does |
 | --- | --- |
 | `omni doctor [--json] [--probe]` | Check workspace health; ends with a `Posture:` line. `validate` is an alias. |
@@ -761,7 +794,7 @@ The doctor checks:
 - Fallback rule availability.
 - License, notice, and trademark policy presence.
 - Vendored workspaces: a directory carrying its own `.ai/omni-version.json` (a
-  subtree such as `arbiter/` here) must run the same CLI files as
+  subtree such as an adopter's `arbiter/`) must run the same CLI files as
   this checkout; drift names the directory and the `omni update` command that
   brings it level.
 - Registered MCP servers: every stdio server in `.mcp.json` is launched for real,

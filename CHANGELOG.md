@@ -1,4 +1,23 @@
 # Changelog
+## 2026-12-18
+### Changed
+- `REQ-068` | Integration | `omni update` moves an adopter's Arbiter to the template pin.
+  - After merging the template, `omni update` runs the new `make_ai.py`'s `arbiter update --keep-rule`
+    in a fresh process, since the running one still holds the old pin. `--skip-arbiter` turns it off,
+    `--dry-run` prints it. A fork, a local checkout, a vendored subtree or a conflicted `make_ai.py`
+    is skipped, and a failed reinstall prints the rerun command without failing the update.
+  - `omni arbiter update` and `sync` with no `--source` or `--ref` move a record of Arbiter's own
+    repository at another commit to the pin; `omni doctor` warns while the record lags the pin.
+  - "Latest" is the newest pin Omni's CI checked; `./omni arbiter update --ref main` takes
+    unchecked Arbiter main. Help text for `update`, `--skip-pip` and `sync` no longer says pip --upgrade.
+- `REQ-067` | Docs | README brought level with the pinned-package integration.
+  - "Arbiter: an evaluator" says this repository installs Arbiter as a pinned package and keeps
+    no copy; `sync` is described as a reinstall at the recorded commit (or a subtree pull).
+  - "Keeping Arbiter level" lists `omni arbiter update --ref`, says `update` reinstalls rather
+    than `pip --upgrade`, and explains the two-run `--force-reinstall --no-deps` install.
+  - The doctor list no longer calls `arbiter/` a subtree "here"; Command Reference states that
+    `omni` and Arbiter run on Linux, macOS and Windows, names the CI runners, and says doctor
+    and the gate run on Python 3.12 only (Arbiter's gate needs 3.11+).
 ## 2026-12-17
 ### Changed
 - `REQ-067` | Integration | One Arbiter pin; `omni arbiter update --ref` moves it; installs include the parser.
