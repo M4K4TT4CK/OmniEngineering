@@ -30,6 +30,9 @@ through.
    while adopting, and `omni arbiter install --source SOURCE` adds it to a
    repository adopted earlier. The source is a local checkout (editable
    install) or the GitHub URL. Arbiter is a separate Apache-2.0 work and not on PyPI.
+   A plain `omni adopt` (no `--with-arbiter`) leaves the required
+   `completion.arbiter_gate` rule out of the completion rulepack, so `omni
+   gate` works without Arbiter; `omni arbiter install` adds it (REQ-059).
 2. **Vendored as a subtree** (supported for adopters who want a copy in
    their tree; this repository stopped vendoring on 2026-12-17, REQ-066). The
    whole Arbiter checkout sits under `arbiter/` with its own `.ai/` workspace.
@@ -377,7 +380,7 @@ visible in the Security tab without failing the check.
 
 | Job | Proves |
 |---|---|
-| Tests, doctor & gate (Linux, macOS Intel, Windows × Python 3.10/3.12) | the workspace tooling on every platform; on Python 3.11+ the Arbiter commit pinned in `make_ai.py` is installed with its `mcp` and `ast` extras, doctor starts both MCP servers for real and the gate runs `arbiter gate`; the SARIF is uploaded. On 3.10, which Arbiter does not support, doctor and gate are skipped with a note |
+| Tests, doctor & gate (Linux, macOS Intel, Windows × Python 3.10/3.12) | the workspace tooling on every platform and both Pythons; the Arbiter commit pinned in `make_ai.py` is installed with its `mcp` and `ast` extras, doctor starts both MCP servers for real and the gate runs `arbiter gate`; the SARIF is uploaded. Arbiter supports 3.10 (its REQ-040), so the 3.10 cells no longer skip doctor and gate (REQ-069) |
 | Adopt loop | `omni adopt --with-arbiter "$ARBITER_SOURCE"` into a temp directory, commit, plant `verify=False`, `omni gate` fails naming `completion.arbiter_gate` alone while the required `completion.tests` runs and passes with no suite registered, fix it, `omni gate` passes with the tests rule run again: the seam works end to end, not just each half |
 | Optional graph extra | the five-layer graph builds and the viewer renders |
 | Graph viewer in headless Chromium | the rendered viewer is driven in a real browser: Findings tab, search, detail panel, the trace to a requirement and to a failure, the severity colour mode, no console errors |

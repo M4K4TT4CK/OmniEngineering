@@ -39,17 +39,9 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       # `arbiter mcp` (in .mcp.json) and the `arbiter gate` command rule need the package installed:
-      # doctor starts that server for real and the gate runs that command. Arbiter requires Python
-      # 3.11+, so on 3.10 the unit tests still run and doctor and gate are skipped with a note; both
-      # run on every 3.12 cell.
-      - name: Can this Python run Arbiter?
-        id: arbiter
-        shell: bash
-        run: |
-          supported=$(python -c 'import sys; print("true" if sys.version_info[:2] >= (3, 11) else "false")')
-          echo "supported=$supported" >> "$GITHUB_OUTPUT"
-          echo "arbiter supported on this interpreter: $supported"
-
+      # doctor starts that server for real and the gate runs that command. Arbiter supports Python 3.10+
+      # (its REQ-040; its own pr-check runs a 3.10 cell), so every cell installs it and runs both.
+      # Until 2026-12-19 the 3.10 cells skipped them, from when Arbiter needed 3.11 (REQ-034, REQ-069).
       - name: Read the Arbiter pin from make_ai.py
         shell: bash
         run: |
@@ -57,7 +49,6 @@ jobs:
           cat "$GITHUB_ENV"
 
       - name: Install the pinned Arbiter
-        if: steps.arbiter.outputs.supported == 'true'
         shell: bash
         run: python -m pip install "${ARBITER_SPEC}"
 
@@ -70,11 +61,9 @@ jobs:
         run: python -m unittest discover -s tests -v
 
       - name: Run omni doctor
-        if: steps.arbiter.outputs.supported == 'true'
         run: python omni doctor
 
       - name: Run omni gate
-        if: steps.arbiter.outputs.supported == 'true'
         run: python omni gate
 
       # The completion.arbiter_gate rule writes arbiter-out/omni-gate/report.sarif (its --format names sarif);
@@ -83,18 +72,11 @@ jobs:
       # the SARIF matters most), never fails the job itself, and only exists when Arbiter
       # actually produced the file.
       - name: Upload the gate's SARIF to code scanning
-        if: always() && steps.arbiter.outputs.supported == 'true' && hashFiles('arbiter-out/omni-gate/report.sarif') != ''
+        if: always() && hashFiles('arbiter-out/omni-gate/report.sarif') != ''
         uses: github/codeql-action/upload-sarif@9f759ee644a3e7c15c1390abf49868036c00067b # v3
         with:
           sarif_file: arbiter-out/omni-gate/report.sarif
         continue-on-error: true
-
-      - name: Doctor and gate skipped on this interpreter
-        if: steps.arbiter.outputs.supported != 'true'
-        shell: bash
-        run: |
-          echo "Arbiter requires Python 3.11+; doctor's live 'arbiter mcp' check and the gate's"
-          echo "'arbiter gate' command rule cannot run on Python ${{ matrix.python-version }}. Both run on the 3.12 cells."
 
   graph-extra:
     name: Optional [graph] extra installs and builds (ubuntu-latest, Python 3.12)

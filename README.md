@@ -741,9 +741,9 @@ install the `omni` console script once from a checkout of this repository with
 map.
 
 `omni` and Arbiter run on Linux, macOS and Windows. CI runs on all three
-(`ubuntu-latest`, `macos-15-intel`, `windows-latest`): the test suite on
-Python 3.10 and 3.12, and doctor and the gate against the pinned Arbiter commit
-on 3.12 only, since Arbiter's gate needs Python 3.11 or newer. The macOS jobs use
+(`ubuntu-latest`, `macos-15-intel`, `windows-latest`), each on Python 3.10
+and 3.12: the test suite, then doctor and the gate against the pinned Arbiter
+commit (REQ-069). The macOS jobs use
 GitHub's Intel runner because its Apple Silicon queue was not handing out
 machines on 2026-12-18 (REQ-067).
 

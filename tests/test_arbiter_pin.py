@@ -57,6 +57,19 @@ class TestThePinIsOnePlace(unittest.TestCase):
         self.assertNotIn(ma.ARBITER_PINNED_COMMIT, ci)
 
 
+class TestArbiterRunsOnEveryCell(unittest.TestCase):
+    """REQ-069: Arbiter supports Python 3.10 (its REQ-040), so no CI cell skips doctor or the gate."""
+
+    def test_no_step_is_conditional_on_the_python_version(self):
+        ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        self.assertNotIn("steps.arbiter.outputs.supported", ci)
+        self.assertNotIn("skipped on this interpreter", ci)
+
+    def test_adopt_help_says_a_plain_adopt_leaves_the_rule_out(self):
+        text = (ROOT / "make_ai.py").read_text(encoding="utf-8")
+        self.assertIn("Without it, adopt leaves completion.arbiter_gate out", text)
+
+
 class TestGitRefs(unittest.TestCase):
     def test_a_ref_is_split_off_only_after_the_last_slash(self):
         self.assertEqual(ma._split_git_ref("git+https://h/o/r@abc"), ("git+https://h/o/r", "abc"))
