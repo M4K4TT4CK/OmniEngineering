@@ -1,4 +1,12 @@
 # Changelog
+## 2026-12-19
+### Changed
+- `REQ-069` | CI | Doctor and the gate run with Arbiter on Python 3.10 too.
+  - Arbiter supports 3.10 (its REQ-040), so every test cell installs the pinned Arbiter and runs
+    `omni doctor` and `omni gate`; the 3.10 skip, left from when Arbiter needed 3.11 (REQ-034), is gone.
+  - README and `docs/arbiter-integration.md` no longer say Arbiter needs 3.11.
+  - `REQ-059`'s remaining wording from the `docs-review` branch: the `--with-arbiter` help and the
+    integration doc say a plain `omni adopt` leaves `completion.arbiter_gate` out.
 ## 2026-12-18
 ### Changed
 - `REQ-068` | Integration | `omni update` moves an adopter's Arbiter to the template pin.

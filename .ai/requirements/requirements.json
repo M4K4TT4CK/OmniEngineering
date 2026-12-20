@@ -2351,6 +2351,40 @@
         "The omni update that first delivers this code runs the old code; so it does not reinstall that time. Doctor's warning tells the adopter to run omni arbiter update --keep-rule.",
         "On Windows a running arbiter mcp server locks arbiter.exe and the reinstall fails (WinError 32); the update completes and prints the rerun command."
       ]
+    },
+    {
+      "id": "REQ-069",
+      "category": "Integration",
+      "title": "CI runs doctor and the gate with Arbiter on Python 3.10 too; adopt help says a plain adopt leaves the Arbiter rule out",
+      "description": "Arbiter supports Python 3.10 (Arbiter REQ-040; its pr-check runs a 3.10 cell), so ci.yml installs the pinned Arbiter and runs omni doctor and omni gate on every cell, 3.10 included; the 'Can this Python run Arbiter?' step and the skip note are gone. README and docs/arbiter-integration.md no longer say Arbiter needs 3.11. Carries REQ-059's remaining wording from the docs-review branch (d60e12f): the --with-arbiter help and the integration doc say a plain omni adopt leaves completion.arbiter_gate out.",
+      "priority": "medium",
+      "status": "completed",
+      "minimum_access_scope": [
+        ".github/workflows/ci.yml",
+        "make_ai.py",
+        "README.md",
+        "docs/arbiter-integration.md",
+        "tests/test_arbiter_pin.py",
+        "CHANGELOG.md"
+      ],
+      "acceptance_criteria": [
+        "every Tests doctor & gate cell installs Arbiter and runs doctor and gate",
+        "no doc says Arbiter needs 3.11",
+        "--with-arbiter help names the plain-adopt behaviour"
+      ],
+      "validation_required": [
+        "CI green on all six test cells",
+        "python -m unittest discover -s tests",
+        "omni gate"
+      ],
+      "documentation_required": [
+        "README.md",
+        "docs/arbiter-integration.md",
+        "CHANGELOG.md"
+      ],
+      "risk_notes": [
+        "If the pinned Arbiter or its mcp/ast dependencies stop installing on 3.10; the 3.10 cells now fail instead of skipping: that is the intent."
+      ]
     }
   ]
 }
